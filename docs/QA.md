@@ -37,7 +37,7 @@
     from seed. UI camera, selection and cosmetic animation are not causal save data.
 17. **Can a tick snapshot be saved directly?** No. Presentation transfers use
     placeholder RNG/strategy data for efficiency. SaveService captures a full Memento
-    from the owner via the command queue; format 2 also reads migrated format 1.
+    from the owner via the command queue; format 3 migrates formats 1 and 2.
 18. **What prevents races and leaked workers?** One worker owns mutable simulation;
     queued commands and immutable publications cross the boundary. Load/new-world/
     exit stop and join workers. View resources remain render-thread-owned.

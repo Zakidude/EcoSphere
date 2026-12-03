@@ -69,6 +69,13 @@ public final class SaveService {
                 var object=root.getAsJsonObject();object.addProperty("version",2);
                 var lod=new JsonObject();lod.addProperty("enabled",false);lod.addProperty("x",2048);lod.addProperty("y",2048);lod.addProperty("radius",600);object.add("lod",lod);number=2;
             }
+            if(number==2) {
+                for(var entity:root.getAsJsonObject().getAsJsonArray("entities")) {
+                    var animal=entity.getAsJsonObject().get("animal");if(animal==null||animal.isJsonNull())continue;
+                    animal.getAsJsonObject().add("avoidance",gson.toJsonTree(new SaveData.AvoidanceData(false,0,0,0,0,Double.MAX_VALUE,0,0,0,0,0,0)));
+                }
+                root.getAsJsonObject().addProperty("version",3);number=3;
+            }
             if(number!=SaveData.currentVersion())throw new SaveException("Unsupported save version "+number+" (supported: "+SaveData.currentVersion()+")",null);
             validateShape(root,SaveData.class,"save",0);
             SaveData data=gson.fromJson(root,SaveData.class);Instant.parse(data.savedAt());return data;

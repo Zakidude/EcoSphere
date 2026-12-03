@@ -26,7 +26,7 @@ identified rather than presented as additional pattern implementations.
 | Composite | [PriorityBehavior](core/src/main/java/com/ecosphere/behavior/PriorityBehavior.java): treats an ordered list of strategies as one strategy.<br>[Herbivore](core/src/main/java/com/ecosphere/entity/Herbivore.java): client composes Flee, SeekFood and Wander.<br>[Predator](core/src/main/java/com/ecosphere/entity/Predator.java): client composes Hunt and Wander. |
 | Observer | [EventBus](core/src/main/java/com/ecosphere/event/EventBus.java): delivers domain events to subscribed consumers.<br>[PopulationTracker](core/src/main/java/com/ecosphere/sim/PopulationTracker.java): listener records counters and history.<br>[PopulationGraphModel](ui/src/main/java/com/ecosphere/ui/PopulationGraphModel.java): presentation listener invalidates cached graph data. |
 | Singleton | [WorldClock](core/src/main/java/com/ecosphere/sim/WorldClock.java): one clock per calling thread through getInstance, isolating owner and presentation clocks.<br>[Simulation](core/src/main/java/com/ecosphere/sim/Simulation.java): clock client advances the owner's time.<br>[DayNightLighting](view/src/main/java/com/ecosphere/view/DayNightLighting.java): presentation consumer projects the clock fraction supplied by desktop. Only WorldClock implements this pattern. |
-| Decorator | [FractalNoise](core/src/main/java/com/ecosphere/gen/FractalNoise.java): wraps any NoiseGenerator and layers octaves behind the same contract.<br>[SimplexNoise](core/src/main/java/com/ecosphere/gen/SimplexNoise.java): wrapped base source.<br>[TerrainGenerator](core/src/main/java/com/ecosphere/gen/TerrainGenerator.java): client composes decorated elevation/moisture/temperature sources. |
+| Decorator | [FractalNoise](core/src/main/java/com/ecosphere/gen/FractalNoise.java): wraps any NoiseGenerator and layers octaves behind the same contract.<br>[ObstacleAvoidance](core/src/main/java/com/ecosphere/behavior/ObstacleAvoidance.java): wraps a SteeringProcessor to add terrain probes and recovery.<br>[Animal](core/src/main/java/com/ecosphere/entity/Animal.java): client sends every behavior's final result through the navigation decorator. |
 | State | [Animal](core/src/main/java/com/ecosphere/entity/Animal.java): guards enum-based action states and timed transitions.<br>[WeatherType](core/src/main/java/com/ecosphere/sim/WeatherType.java): enum states supply immutable effect configurations.<br>[WeatherSystem](core/src/main/java/com/ecosphere/sim/WeatherSystem.java): selects regional states from seed and simulation time. This is enum-based State rather than one class per state. |
 | Command | [Wildfire](core/src/main/java/com/ecosphere/sim/disaster/Wildfire.java): receiver-bound action with start/update/end lifecycle.<br>[Meteor](core/src/main/java/com/ecosphere/sim/disaster/Meteor.java): instant spatial-kill action through the same contract.<br>[SimulationRunner](core/src/main/java/com/ecosphere/sim/SimulationRunner.java): queues owner-thread consumers in FIFO order. |
 | Memento | [SaveData](core/src/main/java/com/ecosphere/sim/SaveData.java): immutable causal snapshot with version and nested data.<br>[SaveService](core/src/main/java/com/ecosphere/sim/SaveService.java): caretaker validates and persists full snapshots.<br>[LivingThing](core/src/main/java/com/ecosphere/entity/LivingThing.java): originator captures/restores its private state. |
@@ -1107,3 +1107,92 @@ rates, FIFO ordering, repeated worker start/join, rejected post-close commands,
 transitive snapshot immutability and LOD restoration/replay. A real hidden LWJGL3
 check exercised queued save/load, rapid new-world/load requests and rendering, checked
 one active simulation worker and zero after joined shutdown. Core has no libGDX imports.
+
+## Forbidden-terrain navigation fix (Milestone 12A)
+
+| Class | OOP concept | Pattern |
+| --- | --- | --- |
+| `behavior.SteeringProcessor` | Abstract composable steering transformation; identity supplies the wrapped operation | Decorator contract |
+| `behavior.ObstacleAvoidance` | Encapsulated deterministic probes, goal progress, waypoint and ignore timers | Decorator; Memento originator |
+| `sim.SaveData.AvoidanceData` | Immutable navigation memory for exact resumed movement | Memento |
+| `behavior.ObstacleAvoidanceTest` | Tests delegation, water avoidance, corner resting, ignored goals and restored memory | Decorator verification |
+| `sim.ObstacleAvoidanceRegressionTest` | Tests seeded pursuit, forbidden-biome safety, actual escape and replay | Deterministic regression |
+
+### Reproduce before changing movement
+
+The new headless fixture puts a seeded Rabbit at (109.5,109.5) and a hungry Wolf
+at (104,100), with normal flee/hunt/wander strategies. A lake has a horizontal
+barrier at y=105..108 and an eastern arm at x=110..112; mountains form the northern
+edge at y=110..113. There is a one-tile-high land corridor with an opening to the
+west. This isolates the old axis-slide failure at a lake/mountain corner.
+
+It runs 2,000 navigation ticks at 0.05 seconds (100 sim seconds). A stuck window is
+net displacement below 0.5 tile over 100 ticks (5 seconds), with no EATING or RESTING
+state anywhere in that window. Unique stuck animals and animal-windows are counted
+separately. Navigation ticks run perception, lifecycle, movement and grid updates;
+combat/reproduction are deliberately omitted so a catch cannot remove the blocked
+prey and turn a broken navigation test green. The test also requires both animals
+to stay alive, avoid ocean/mountain on every tick, and make excursions over 10 tiles.
+
+| Measurement | Before fix | After fix |
+| --- | ---: | ---: |
+| Unique stuck animals | 2 / 2 | 0 / 2 |
+| Stuck five-second windows | 38 / 40 | 0 / 40 |
+
+The original test was executed and failed before production code changed. After the
+fix, rabbit/wolf maximum excursions are 169.726/131.522 tiles. A second identical
+seeded run must match complete entity Mementos, including navigation and RNG memory.
+The counts are a regression-fixture measurement, not a guarantee that an isolated
+island or every arbitrary concave terrain formation is globally navigable.
+
+### Shared steering decorator and recovery
+
+Animal applies ObstacleAvoidance after all decision strategies and disaster steering,
+before its existing quarter-tile movement checks. It does not wrap only Wander or
+change species decision priorities. Runtime strategy swaps therefore retain avoidance.
+SteeringProcessor.identity is the stateless wrapped operation; the decorator delegates
+first, then transforms the result. Core uses no libGDX types or new random draws.
+
+- The usual path tests forward, +/-30 and +/-60 degrees. Look distance is at least
+  0.75 tile and otherwise speed * speedFactor * max(0.2 seconds, dt). Rays sample the
+  intervening path every 0.5 tile, including the endpoint, rather than checking only
+  a distant tile across a thin obstacle. The first fully free ray is the closest
+  tested direction to desired steering. Equal-angle preference is stable by entity ID.
+- If the five rays are blocked, recovery scans a full set of 30-degree directions
+  plus absolute cardinal directions. Longer speed-scaled rays cover two seconds of
+  travel. Cardinals allow a narrow horizontal/vertical shore corridor to be followed
+  even when every direction relative to the desired heading clips a bank. The ray
+  with the most open space defines a valid land waypoint held for up to two seconds.
+- Every two seconds of active movement, displacement under 0.5 tile triggers recovery.
+  For a live food goal, failure to improve distance by 0.25 tile for two seconds also
+  triggers it. Recovery favors a free flank/opposite half-plane and ignores the
+  blocked food ID for four seconds. Perception excludes that food while normal
+  wander/flee behavior and the temporary waypoint take over. Threats are never
+  removed from perception by this food-ignore rule.
+- If less than 0.75 tile of safe space is available, the animal enters guarded RESTING
+  for 0.5 seconds with no steering. This permits a cornered prey to freeze and retry
+  without boundary jitter. Deliberate zero-speed eating/resting behavior is preserved.
+- Effective wander destinations receive the same sampled valid-land projection and
+  recovery as other movement. A desired wander heading into water never bypasses the
+  decorator. The original segmented collision checks, axis slide and world clamp stay
+  as the final safety net; plants receive no navigation behavior.
+
+### Persistence and validation
+
+Save format 3 adds AvoidanceData to animal Mementos: progress anchor/window, best goal
+distance and ID, no-progress timer, detour waypoint/timer, ignored target ID/timer.
+Full saves and presentation copies restore that memory. Versions 1/2 migrate with
+fresh navigation memory; a migration test checks that all other state is preserved.
+Old saves use the corrected navigation algorithm after loading. Version-3 continuation
+remains exact with the same inputs. No species stats, terrain generation, UI or view
+logic changes were needed.
+
+Tests cover decorator delegation, forward-free rays, blocked paths, genuine corner
+resting, forbidden world edges, temporary food exclusion, safe wandering, memory
+round-trip, the failing-before regression, same-seed replay and old-save migration.
+Existing whole-simulation movement safety, threaded determinism, save/load continuation,
+population survival and the unchanged 5,000-animal 50 ms average-tick budget also run.
+The benchmark retains 30 warm-up and 100 measured ticks, flat terrain, 5,000 seeded
+animals and disabled LOD; it measures core updates, not rendering/publication overhead.
+Final `./gradlew build` result: 129 passing tests, no failures. The 5,000-animal
+benchmark measured 35.726 ms/tick against its unchanged 50 ms average limit.

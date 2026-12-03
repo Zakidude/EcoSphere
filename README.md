@@ -1,6 +1,6 @@
 # EcoSphere
 
-Milestones 1–11: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
+Milestones 1–12A: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
 smooth camera controls, a minimap, a spatially indexed population cycle, animated creatures, a Scene2D interface, detailed terrain/day-night visuals, regional weather, disaster controls, and deterministic save/load.
 
 Requires a JDK 21 installation and a desktop with OpenGL support. The Gradle wrapper
@@ -50,8 +50,8 @@ UML: [entities](docs/uml-entities.md), [strategies](docs/uml-behaviors.md),
    `![Seed-42 world](docs/screenshots/world.png)` in this README. Mermaid files render
    in a Mermaid-capable Markdown viewer; they contain no generated image assets.
 
-Screenshots are optional documentation artifacts, not runtime assets. This milestone
-adds the demo preset, camera tour and docs; it makes no simulation changes or bug fixes.
+Screenshots are optional documentation artifacts, not runtime assets. Milestone 11
+added the demo preset, camera tour and docs without simulation changes or bug fixes.
 
 ## Build and test
 
@@ -223,7 +223,7 @@ the current world running. A failed save preserves the previous file. Loading re
 time, pause, speed, entities, exact behavior/action/cooldown state, weather, active
 disasters, counters/history and all simulation random streams. Terrain is regenerated
 from its seed. Camera, selection, corpse animation and cosmetic particles reset;
-visual quality/lighting preferences stay. Format version 2 supports built-in species
+visual quality/lighting preferences stay. Format version 3 supports built-in species
 and strategies. Parent/offspring lineage remains untracked. DESIGN.md documents the
 complete Memento and restoration invariants.
 
@@ -235,8 +235,13 @@ The status line includes tick average/max, snapshot age and render FPS.
 **L** toggles simulation LOD, disabled by default. Distant entities update every
 fourth tick beyond a 600-tile camera radius. It is deterministic for the same seed
 and camera/command sequence; camera-dependent LOD can change outcomes when you move
-the camera differently. Disable it for camera-independent replay. Format-2 saves
-preserve LOD configuration and format-1 saves migrate automatically.
+the camera differently. Disable it for camera-independent replay. Format-3 saves
+preserve LOD and navigation recovery memory; format-1/2 saves migrate automatically.
+
+Milestone 12A adds shared obstacle-avoidance steering for every animal behavior,
+with valid-land look-ahead, deterministic detour waypoints and temporary blocked-food
+ignoring. The 2,000-tick lake/mountain regression improved from 2/2 stuck animals
+(38/40 five-second windows) to 0/2 (0/40). See DESIGN.md for the fixture and tests.
 
 The paired 5,000-animal headless profile improved average/worst tick time from
 44.669/64.233 ms to 31.251/49.078 ms with LOD disabled. See DESIGN.md for the fixture,

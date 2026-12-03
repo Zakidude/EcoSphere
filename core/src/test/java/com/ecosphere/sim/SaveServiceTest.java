@@ -28,7 +28,7 @@ class SaveServiceTest {
         assertEquals(42,loaded.seed());assertEquals(loaded.entities().size(),loaded.counts().values().stream().mapToLong(Long::longValue).sum());
         var slots=service.slots();assertEquals(3,slots.size());assertFalse(slots.getFirst().exists());assertNotNull(slots.get(1).savedAt());assertEquals(80,slots.get(1).simTime());
         assertThrows(UnsupportedOperationException.class,()->before.entities().clear());assertThrows(IllegalArgumentException.class,()->service.slotPath(4));
-        String text=Files.readString(service.slotPath(2));assertTrue(text.contains("\"version\": 2"));assertFalse(text.contains("permutation"));assertFalse(text.contains("chunks"));
+        String text=Files.readString(service.slotPath(2));assertTrue(text.contains("\"version\": 3"));assertFalse(text.contains("permutation"));assertFalse(text.contains("chunks"));
     }
     @Test void savingAtTickNThenLoadingAndRunningMTicksIsBitForBitEquivalentIncludingFutureRandomCommands() throws Exception {
         var service=new SaveService(folder);var uninterrupted=populated();var split=populated();
@@ -61,6 +61,16 @@ class SaveServiceTest {
         assertNotNull(service.slots().getFirst().error());
     }
     private void assertCorrupt(SaveService service) {assertTrue(assertThrows(SaveService.SaveException.class,()->service.load(1)).getMessage().contains("Corrupt save"));}
+    @Test void olderSavesMigrateToFreshNavigationMemoryWithoutChangingTheirOtherState() throws Exception {
+        var service=new SaveService(folder);var sim=populated();service.save(1,sim);var original=json(service.slotPath(1));
+        for(int version:List.of(1,2)) {
+            var old=original.deepCopy();old.addProperty("version",version);if(version==1)old.remove("lod");
+            for(var entity:old.getAsJsonArray("entities")) {
+                var animal=entity.getAsJsonObject().get("animal");if(!animal.isJsonNull())animal.getAsJsonObject().remove("avoidance");
+            }
+            write(service.slotPath(1),old);assertEquals(sim.snapshot(TIME),service.load(1).snapshot(TIME));
+        }
+    }
     @Test void missingTruncatedNonJsonAndWriteErrorsAreClearAndExistingSaveSurvivesFailedCapture() throws Exception {
         var service=new SaveService(folder);assertTrue(assertThrows(SaveService.SaveException.class,()->service.load(1)).getMessage().contains("not found"));
         for(String text:List.of("", "not json", "{\"version\":1", "{}", "{\"version\":1} trailing")) {

@@ -17,6 +17,11 @@ classDiagram
     BehaviorStrategy <|.. PriorityBehavior
     PriorityBehavior o-- "0..*" BehaviorStrategy : ordered children
     Animal --> BehaviorStrategy : setBehavior
+    class SteeringProcessor { <<interface>> }
+    SteeringProcessor <|.. ObstacleAvoidance
+    ObstacleAvoidance o-- SteeringProcessor : wrapped transformation
+    Animal --> ObstacleAvoidance : final steering result
+    ObstacleAvoidance --> TerrainGenerator : safe path probes
     BehaviorStrategy ..> Steering : immutable result
     BehaviorStrategy ..> Perception : read local neighbors
     Perception --> SpatialGrid : spatial query

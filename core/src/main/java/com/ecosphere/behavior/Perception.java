@@ -15,7 +15,7 @@ public final class Perception {
         for (LivingThing other : grid.queryRadiusUnordered(self.x(), self.y(), self.visionRadius())) {
             if (other == self) { continue; }
             if (other.preyTypes().contains(self.species())) { threats.add(other); }
-            if (self.preyTypes().contains(other.species())) { food.add(other); }
+            if (self.preyTypes().contains(other.species()) && !self.ignoresTarget(other.id())) { food.add(other); }
             if (self.species() == other.species()) { peers.add(other); }
         }
         Comparator<LivingThing> nearest = Comparator.comparingDouble((LivingThing other) ->

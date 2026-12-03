@@ -12,7 +12,7 @@ public record SaveData(int version,String savedAt,long seed,long ticks,double si
         double accumulator,double speed,boolean paused,double eventTime,String randomState,String disasterRandomState,
         long nextEntityId,List<Long> usedIds,List<EntityData> entities,WeatherData weather,
         List<DisasterData> disasters,PopulationData population,LodData lod) {
-    private static final int CURRENT_VERSION=2;
+    private static final int CURRENT_VERSION=3;
     public static int currentVersion() { return CURRENT_VERSION; }
     public SaveData {
         usedIds=List.copyOf(usedIds);entities=List.copyOf(entities);disasters=List.copyOf(disasters);
@@ -27,7 +27,9 @@ public record SaveData(int version,String savedAt,long seed,long ticks,double si
             WeatherType weather,AnimalData animal) { }
     /** Immutable animal action, steering, strategy and independent random-stream memento. */
     public record AnimalData(AnimalState state,double actionRemaining,long foodTargetId,Steering steering,
-            String randomState,BehaviorData behavior) { }
+            String randomState,BehaviorData behavior,AvoidanceData avoidance) { }
+    /** Immutable navigation memory preserves deterministic continuation around obstacles. */
+    public record AvoidanceData(boolean initialized,double anchorX,double anchorY,double window,long goalId,double goalBest,double goalWait,double escapeX,double escapeY,double escapeTime,long ignoredId,double ignoreTime) { }
     /** Immutable recursive Strategy memento; stateless strategies have empty children and no random stream. */
     public record BehaviorData(String type,double heading,double turn,double remaining,boolean paused,
             String randomState,List<BehaviorData> children) {

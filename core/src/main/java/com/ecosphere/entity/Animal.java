@@ -10,6 +10,7 @@ import com.ecosphere.gen.TerrainGenerator;
 
 /** Demonstrates inheritance and Movable polymorphism with shared metabolism and starvation. */
 public abstract class Animal extends LivingThing implements Movable, Edible {
+    private final ObstacleAvoidance avoidance=new ObstacleAvoidance(SteeringProcessor.identity());
     private final double speed;
     private final double energyDrain;
     private BehaviorStrategy behavior = (self, perception, dt) -> new Steering(0, 0, 0);
@@ -65,6 +66,10 @@ public abstract class Animal extends LivingThing implements Movable, Edible {
         if (next==AnimalState.DEAD && isAlive()) { throw new IllegalArgumentException("Use die with a cause"); }
         if (isAlive() && actionRemaining==0) { state=next; }
     }
+    public final long navigationTargetId() { return foodTarget!=null && foodTarget.isAlive() ? foodTarget.id() : 0; }
+    public final double navigationTargetDistance() { return foodTarget==null ? 0 : Math.hypot(x()-foodTarget.x(),y()-foodTarget.y()); }
+    public final boolean ignoresTarget(long id) { return avoidance.ignores(id); }
+    public final void restAtObstacle(double duration) { nonnegative(duration);duration=Math.min(duration,config().restDuration());if(isAlive()){state=AnimalState.RESTING;actionRemaining=duration;foodTarget=null;} }
     public final void pursueFood(LivingThing target) {
         if (target != null && (!target.isAlive() || !preyTypes().contains(target.species()))) {
             throw new IllegalArgumentException("Invalid food target");
@@ -94,16 +99,17 @@ public abstract class Animal extends LivingThing implements Movable, Edible {
         foodTarget=null; state=AnimalState.EATING; actionRemaining=config().eatingDuration();
     }
     @Override protected final com.ecosphere.sim.SaveData.AnimalData presentationAnimalSnapshot() {
-        return new com.ecosphere.sim.SaveData.AnimalData(getState(),actionRemaining,0,steering,com.ecosphere.sim.RandomState.initial(),com.ecosphere.sim.SaveData.BehaviorData.simple("HUNT"));
+        return new com.ecosphere.sim.SaveData.AnimalData(getState(),actionRemaining,0,steering,com.ecosphere.sim.RandomState.initial(),com.ecosphere.sim.SaveData.BehaviorData.simple("HUNT"),avoidance.snapshot());
     }
     @Override protected final com.ecosphere.sim.SaveData.AnimalData animalSnapshot() {
         return new com.ecosphere.sim.SaveData.AnimalData(getState(),actionRemaining,
                 foodTarget!=null && foodTarget.isAlive() ? foodTarget.id() : 0,steering,
-                com.ecosphere.sim.RandomState.capture(actionRandom),behavior.snapshot());
+                com.ecosphere.sim.RandomState.capture(actionRandom),behavior.snapshot(),avoidance.snapshot());
     }
     @Override protected final void restoreAnimal(com.ecosphere.sim.SaveData.AnimalData data,java.util.Map<Long,LivingThing> entities) {
         java.util.Objects.requireNonNull(data,"Missing animal state");nonnegative(data.actionRemaining());
         if(data.state()==null || (data.state()==AnimalState.DEAD)==isAlive() || data.actionRemaining()>Math.max(config().eatingDuration(),config().restDuration()))throw new IllegalArgumentException("Invalid animal action");
+        avoidance.restore(data.avoidance());
         setBehavior(BehaviorStrategy.restore(data.behavior()));steering=java.util.Objects.requireNonNull(data.steering());
         actionRandom=com.ecosphere.sim.RandomState.restore(data.randomState());state=data.state();actionRemaining=data.actionRemaining();
         foodTarget=entities.get(data.foodTargetId());
@@ -129,6 +135,7 @@ public abstract class Animal extends LivingThing implements Movable, Edible {
     public final void applyMovement(TerrainGenerator terrain, double dt) {
         nonnegative(dt);
         if (!isAlive()) { return; }
+        steering=avoidance.apply(this,terrain,steering,dt);
         double dx = steering.dx() * speed() * steering.speedFactor() * dt;
         double dy = steering.dy() * speed() * steering.speedFactor() * dt;
         int segments = Math.max(1, (int) Math.ceil(Math.hypot(dx, dy) / 0.25));
