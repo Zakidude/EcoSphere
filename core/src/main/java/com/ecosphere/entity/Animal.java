@@ -93,6 +93,9 @@ public abstract class Animal extends LivingThing implements Movable, Edible {
         events.publish(new com.ecosphere.event.SimEvent(com.ecosphere.event.SimEvent.Type.ATE,time,id(),species(),null,foodTarget.id()));
         foodTarget=null; state=AnimalState.EATING; actionRemaining=config().eatingDuration();
     }
+    @Override protected final com.ecosphere.sim.SaveData.AnimalData presentationAnimalSnapshot() {
+        return new com.ecosphere.sim.SaveData.AnimalData(getState(),actionRemaining,0,steering,com.ecosphere.sim.RandomState.initial(),com.ecosphere.sim.SaveData.BehaviorData.simple("HUNT"));
+    }
     @Override protected final com.ecosphere.sim.SaveData.AnimalData animalSnapshot() {
         return new com.ecosphere.sim.SaveData.AnimalData(getState(),actionRemaining,
                 foodTarget!=null && foodTarget.isAlive() ? foodTarget.id() : 0,steering,

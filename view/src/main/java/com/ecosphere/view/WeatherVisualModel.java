@@ -10,13 +10,14 @@ public final class WeatherVisualModel {
     public record Fire(double x,double y,double radius,float strength) { }
     /** Demonstrates private view-time memory retained after a core fire Command ends. */
     private static final class FireTrack {
+        private Disaster source;
         private double radius;
         private float strength;
     }
     private final Simulation simulation;
     private final VisualSettings settings;
     private final float[][] weights;
-    private final Map<Disaster,FireTrack> fires=new LinkedHashMap<>();
+    private final Map<String,FireTrack> fires=new LinkedHashMap<>();
     private List<Fire> visibleFires=List.of();
     private double time;
     public WeatherVisualModel(Simulation simulation,VisualSettings settings) {
@@ -33,15 +34,17 @@ public final class WeatherVisualModel {
             for(var type:WeatherType.values())cell[type.ordinal()]+=((type==weather ? 1 : 0)-cell[type.ordinal()])*blend;
         }
         var active=simulation.activeDisasters();
+        var activeKeys=new HashSet<String>();
         for(var disaster:active)if(disaster.kind()==Disaster.Kind.WILDFIRE) {
-            var track=fires.computeIfAbsent(disaster,key->new FireTrack());track.radius=disaster.radius();
+            var data=disaster.snapshot();String identity=disaster.x()+":"+disaster.y()+":"+Math.round((simulation.time()-data.elapsed())*20);
+            activeKeys.add(identity);var track=fires.computeIfAbsent(identity,key->new FireTrack());track.source=disaster;track.radius=disaster.radius();
         }
         var visible=new ArrayList<Fire>();
         var iterator=fires.entrySet().iterator();
         while(iterator.hasNext()) {
-            var entry=iterator.next();var source=entry.getKey();var track=entry.getValue();
-            track.strength+=((source.isFinished() ? 0 : 1)-track.strength)*blend;
-            if(source.isFinished() && track.strength<.001f){iterator.remove();continue;}
+            var entry=iterator.next();var track=entry.getValue();var source=track.source;boolean ended=!activeKeys.contains(entry.getKey());
+            track.strength+=((ended ? 0 : 1)-track.strength)*blend;
+            if(ended && track.strength<.001f){iterator.remove();continue;}
             if(visible.size()<settings.maxVisualFires() && Math.abs(source.x()-x)<width/2+track.radius
                     && Math.abs(source.y()-y)<height/2+track.radius)visible.add(new Fire(source.x(),source.y(),track.radius,track.strength));
         }

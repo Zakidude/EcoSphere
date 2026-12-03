@@ -28,7 +28,7 @@ class SaveServiceTest {
         assertEquals(42,loaded.seed());assertEquals(loaded.entities().size(),loaded.counts().values().stream().mapToLong(Long::longValue).sum());
         var slots=service.slots();assertEquals(3,slots.size());assertFalse(slots.getFirst().exists());assertNotNull(slots.get(1).savedAt());assertEquals(80,slots.get(1).simTime());
         assertThrows(UnsupportedOperationException.class,()->before.entities().clear());assertThrows(IllegalArgumentException.class,()->service.slotPath(4));
-        String text=Files.readString(service.slotPath(2));assertTrue(text.contains("\"version\": 1"));assertFalse(text.contains("permutation"));assertFalse(text.contains("chunks"));
+        String text=Files.readString(service.slotPath(2));assertTrue(text.contains("\"version\": 2"));assertFalse(text.contains("permutation"));assertFalse(text.contains("chunks"));
     }
     @Test void savingAtTickNThenLoadingAndRunningMTicksIsBitForBitEquivalentIncludingFutureRandomCommands() throws Exception {
         var service=new SaveService(folder);var uninterrupted=populated();var split=populated();

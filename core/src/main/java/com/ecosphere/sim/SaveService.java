@@ -65,6 +65,10 @@ public final class SaveService {
             var version=root.getAsJsonObject().get("version");
             if(!version.isJsonPrimitive()||!version.getAsJsonPrimitive().isNumber())throw new IllegalArgumentException("Save version must be an integer");
             int number=version.getAsBigDecimal().intValueExact();
+            if(number==1) {
+                var object=root.getAsJsonObject();object.addProperty("version",2);
+                var lod=new JsonObject();lod.addProperty("enabled",false);lod.addProperty("x",2048);lod.addProperty("y",2048);lod.addProperty("radius",600);object.add("lod",lod);number=2;
+            }
             if(number!=SaveData.currentVersion())throw new SaveException("Unsupported save version "+number+" (supported: "+SaveData.currentVersion()+")",null);
             validateShape(root,SaveData.class,"save",0);
             SaveData data=gson.fromJson(root,SaveData.class);Instant.parse(data.savedAt());return data;

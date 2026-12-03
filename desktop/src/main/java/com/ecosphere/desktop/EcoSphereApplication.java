@@ -11,6 +11,7 @@ import com.ecosphere.ui.WorldInteractionController;
 import com.ecosphere.ui.SimulationControls;
 import com.ecosphere.sim.Simulation;
 import com.ecosphere.sim.SaveService;
+import com.ecosphere.sim.SimulationRunner;
 import com.ecosphere.ui.WorldActions;
 import com.ecosphere.view.AnimatedEntityRenderer;
 import java.util.Random;
@@ -22,12 +23,15 @@ import com.ecosphere.view.DayNightLighting;
 import com.ecosphere.view.WeatherRenderer;
 import com.ecosphere.sim.WorldClock;
 import com.ecosphere.view.Minimap;
+import com.ecosphere.view.DemoTour;
 import com.ecosphere.world.ChunkManager;
 
 /** Demonstrates lifecycle polymorphism and composition by wiring the core, view, and UI modules. */
 public final class EcoSphereApplication extends ApplicationAdapter {
     private static final int WORLD_SIZE = 4096;
     private long seed;
+    private final boolean demoMode;
+    private final DemoTour tour=new DemoTour();
     private final SaveService saves;
     private java.util.List<SaveService.SlotInfo> slots=java.util.List.of();
     private final java.util.ArrayDeque<Runnable> pendingActions=new java.util.ArrayDeque<>();
@@ -51,14 +55,22 @@ public final class EcoSphereApplication extends ApplicationAdapter {
     private WorldInteractionController worldTools;
     private Minimap minimap;
     private Simulation simulation;
+    private SimulationRunner runner;
+    private final java.util.concurrent.atomic.AtomicReference<java.util.List<SaveService.SlotInfo>> slotUpdate=new java.util.concurrent.atomic.AtomicReference<>();
+    private long consumed=-1;
+    private long consumedEvents;
+    private final java.util.concurrent.ConcurrentLinkedQueue<String> messages=new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.concurrent.atomic.AtomicReference<com.ecosphere.sim.SaveData> replacement=new java.util.concurrent.atomic.AtomicReference<>();
     private AnimatedEntityRenderer entityRenderer;
     private WeatherRenderer weatherRenderer;
 
     public EcoSphereApplication(long seed) {
         this(seed,new SaveService());
     }
+    public EcoSphereApplication(long seed,boolean demo) { this(seed,new SaveService(),demo); }
     /** Allows an isolated save directory for launch checks without touching real player slots. */
-    public EcoSphereApplication(long seed,SaveService saves) { this.seed=seed;this.saves=java.util.Objects.requireNonNull(saves); }
+    public EcoSphereApplication(long seed,SaveService saves) { this(seed,saves,false); }
+    public EcoSphereApplication(long seed,SaveService saves,boolean demo) { this.seed=demo?42:seed;this.demoMode=demo;this.saves=java.util.Objects.requireNonNull(saves); }
 
     @Override
     public void create() {
@@ -66,7 +78,11 @@ public final class EcoSphereApplication extends ApplicationAdapter {
     }
     private void installWorld(Simulation replacement) {
         long replacementSeed=replacement.seed();
-        disposeWorld();simulation=replacement;seed=replacementSeed;
+        if(runner!=null)runner.close();
+        disposeWorld();
+        runner=new SimulationRunner(replacement);
+        simulation=Simulation.restore(runner.latest().state());simulation.attachCommands(runner::submit);seed=replacementSeed;
+        consumed=-1;consumedEvents=0;runner.start();
         TerrainGenerator terrain=simulation.terrain();chunks=simulation.chunks();camera.zoom=1;
         entityRenderer = new AnimatedEntityRenderer(simulation);
         weatherRenderer = new WeatherRenderer(simulation,visuals,seed);
@@ -78,8 +94,10 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         minimap = new Minimap(terrain, WORLD_SIZE, controls);
         minimap.resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         worldTools=new WorldInteractionController(simulation,camera,controls);
-        ui=new GameUi(simulation,worldTools,new InputMultiplexer(visuals,new SimulationControls(simulation),entityRenderer),actions);
+        ui=new GameUi(simulation,worldTools,new InputMultiplexer(tour,visuals,new SimulationControls(simulation),entityRenderer),actions);
         ui.resize(Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
+        tour.stop();
+        if(demoMode){var start=tour.start();controls.moveTo(start.x(),start.y());ui.showPopulationGraph(true);ui.showMessage("Demo: C camera tour, G graph, H help");}
         worldTools.setBlocked((x,y)->ui.blocksPointer(x,y) || minimap.hitTest(x,y));
         Gdx.input.setInputProcessor(new InputMultiplexer(ui,minimap,controls,worldTools));
     }
@@ -90,8 +108,19 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         if(actionFrame)pendingActions.removeFirst().run();
         float delta=actionFrame||discardNextDelta ? 0 : Gdx.graphics.getDeltaTime();discardNextDelta=actionFrame;
         if(!ui.blocksCameraKeyboard())controls.update(delta);
-        if(delta>0)simulation.advance(delta);
-        worldTools.updateFollow();
+        var requested=replacement.getAndSet(null);
+        if(requested!=null)installWorld(Simulation.restore(requested));
+        var published=runner.latest();
+        if(published.sequence()!=consumed) {
+            var copy=Simulation.restore(published.state());
+            simulation.refreshPresentation(copy,published.events().subList((int)Math.clamp(consumedEvents-published.eventOffset(),0,published.events().size()),published.events().size()),published.publishedNanos(),published.averageMillis(),published.maximumMillis());
+            consumedEvents=published.eventOffset()+published.events().size();runner.acknowledge(consumedEvents);consumed=published.sequence();
+        }
+        var updatedSlots=slotUpdate.getAndSet(null);if(updatedSlots!=null)slots=updatedSlots;
+        String message;while((message=messages.poll())!=null)ui.showMessage(message);
+        if(simulation.lodEnabled())simulation.configureLod(true,camera.position.x,camera.position.y,600);
+        if(tour.active()){worldTools.setFollowing(false);var point=tour.update(delta);controls.follow(point.x(),point.y());}
+        else worldTools.updateFollow();
         ScreenUtils.clear(0.02f, 0.12f, 0.06f, 1f);
         var light=lighting.at(WorldClock.getInstance().dayFraction());
         renderer.render(camera,delta,light);
@@ -111,21 +140,13 @@ public final class EcoSphereApplication extends ApplicationAdapter {
     }
 
     private void saveSlot(int slot) {
-        try { saves.save(slot,simulation);ui.showMessage("Saved to slot "+slot); }
-        catch(SaveService.SaveException|RuntimeException error) { ui.showMessage(error.getMessage()); }
-        slots=saves.slots();
+        runner.submit(owned->{try{saves.save(slot,owned);slotUpdate.set(saves.slots());messages.add("Saved slot "+slot);}catch(Exception error){messages.add(error.getMessage());}});
     }
     private void loadSlot(int slot) {
-        try { Simulation restored=saves.load(slot);installWorld(restored);ui.showMessage("Loaded slot "+slot); }
-        catch(SaveService.SaveException|RuntimeException error) { simulation.activateClock();ui.showMessage(error.getMessage()); }
-        slots=saves.slots();
+        runner.submit(owned->{try{replacement.set(saves.load(slot).snapshot("2026-01-01T00:00:00Z"));runner.close();messages.add("Loaded slot "+slot);}catch(Exception error){owned.activateClock();messages.add(error.getMessage());}});
     }
     private void startWorld(String text) {
-        try {
-            long newSeed=Long.parseLong(text.trim());Simulation candidate=new Simulation(newSeed);candidate.populate();
-            installWorld(candidate);ui.showMessage("New World: seed "+newSeed);
-        } catch(NumberFormatException error) {simulation.activateClock();ui.showMessage("Invalid seed: enter a signed 64-bit integer.");}
-        catch(RuntimeException error) {simulation.activateClock();ui.showMessage("Could not start world: "+error.getMessage());}
+        runner.submit(owned->{try{var next=new Simulation(Long.parseLong(text.trim()));next.populate();replacement.set(next.snapshot("2026-01-01T00:00:00Z"));runner.close();messages.add("New world");}catch(Exception error){owned.activateClock();messages.add("Could not start world: "+error.getMessage());}});
     }
     private void disposeWorld() {
         Gdx.input.setInputProcessor(null);
@@ -133,5 +154,5 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         if(decorations!=null)decorations.dispose();if(renderer!=null)renderer.dispose();
         if(entityRenderer!=null)entityRenderer.dispose();if(weatherRenderer!=null)weatherRenderer.dispose();if(chunks!=null)chunks.clear();
     }
-    @Override public void dispose() { pendingActions.clear();disposeWorld(); }
+    @Override public void dispose() { pendingActions.clear();if(runner!=null)runner.close();disposeWorld(); }
 }

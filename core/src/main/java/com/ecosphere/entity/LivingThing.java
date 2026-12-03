@@ -68,6 +68,11 @@ public abstract class LivingThing implements Reproducible {
         return new com.ecosphere.sim.SaveData.EntityData(species,id,x,y,previousX,previousY,age,energy,baby,
                 reproductionCooldown,alive,deathCause,weatherType,animalSnapshot());
     }
+    /** Display-only memento omits causal random/strategy internals; never used for saving the owner. */
+    public final com.ecosphere.sim.SaveData.EntityData presentationSnapshot() {
+        return new com.ecosphere.sim.SaveData.EntityData(species,id,x,y,previousX,previousY,age,energy,baby,reproductionCooldown,alive,deathCause,weatherType,presentationAnimalSnapshot());
+    }
+    protected com.ecosphere.sim.SaveData.AnimalData presentationAnimalSnapshot() { return null; }
     protected com.ecosphere.sim.SaveData.AnimalData animalSnapshot() { return null; }
     protected void restoreAnimal(com.ecosphere.sim.SaveData.AnimalData data,java.util.Map<Long,LivingThing> entities) {
         if(data!=null)throw new IllegalArgumentException("Plant cannot have animal state");

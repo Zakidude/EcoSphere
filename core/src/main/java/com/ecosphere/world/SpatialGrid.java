@@ -3,6 +3,8 @@ import com.ecosphere.entity.LivingThing;
 import java.util.*;
 /** Demonstrates encapsulation of a spatial hash with incremental membership and local-only queries. */
 public final class SpatialGrid {
+    private static final Long[] WORLD_KEYS=new Long[256*256];
+    static {for(int y=0;y<256;y++)for(int x=0;x<256;x++)WORLD_KEYS[y*256+x]=mixedKey(x,y);}
     private final double cellSize;
     private final Map<Long, LinkedHashSet<LivingThing>> cells = new HashMap<>();
     private final Map<LivingThing, Long> membership = new HashMap<>();
@@ -23,14 +25,17 @@ public final class SpatialGrid {
     }
     public void update(LivingThing entity) {
         Objects.requireNonNull(entity);
-        long key = key(cell(entity.x()), cell(entity.y()));
+        Long key = key(cell(entity.x()), cell(entity.y()));
         Long old = membership.get(entity);
         if (old != null && old.longValue() == key) { return; }
         remove(entity);
         cells.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(entity);
         membership.put(entity, key);
     }
-    public List<LivingThing> queryRadius(double x, double y, double radius) {
+    public List<LivingThing> queryRadius(double x,double y,double radius) { return query(x,y,radius,true); }
+    /** Owned temporary results for callers that perform their own deterministic ordering. */
+    public List<LivingThing> queryRadiusUnordered(double x,double y,double radius) { return query(x,y,radius,false); }
+    private List<LivingThing> query(double x, double y, double radius,boolean ordered) {
         if (!Double.isFinite(radius) || radius < 0) { throw new IllegalArgumentException("Invalid radius"); }
         int minX = cell(x - radius), maxX = cell(x + radius);
         int minY = cell(y - radius), maxY = cell(y + radius);
@@ -42,12 +47,12 @@ public final class SpatialGrid {
                 if (bucket == null) { continue; }
                 for (LivingThing entity : bucket) {
                     lastQueryCandidateCount++;
-                    if (entity.isAlive() && Math.hypot(entity.x() - x, entity.y() - y) <= radius) { result.add(entity); }
+                    if (entity.isAlive() && (entity.x()-x)*(entity.x()-x)+(entity.y()-y)*(entity.y()-y) <= radius*radius) { result.add(entity); }
                 }
             }
         }
-        result.sort(Comparator.comparingLong(LivingThing::id));
-        return List.copyOf(result);
+        if(ordered){result.sort(Comparator.comparingLong(LivingThing::id));return List.copyOf(result);}
+        return result;
     }
     public int size() { return membership.size(); }
     public int lastQueryCandidateCount() { return lastQueryCandidateCount; }
@@ -58,7 +63,8 @@ public final class SpatialGrid {
         }
         return (int) coordinate;
     }
-    private static long key(int x, int y) {
+    private static Long key(int x,int y) { return x>=0&&y>=0&&x<256&&y<256 ? WORLD_KEYS[y*256+x] : mixedKey(x,y); }
+    private static long mixedKey(int x, int y) {
         // Mix the packed coordinates: Long.hashCode otherwise reduces this to x XOR y,
         // producing heavily colliding buckets for a regular square of occupied cells.
         long value = ((long) x << 32) | (y & 0xffffffffL);

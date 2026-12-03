@@ -3,6 +3,7 @@ import com.ecosphere.sim.*;
 import com.ecosphere.entity.*;
 /** Demonstrates an expanding spatial Command and polymorphic hazard steering without changing animal strategies. */
 public final class Wildfire extends TimedDisaster {
+    @Override public Disaster copyFor(Simulation receiver) { return new Wildfire(receiver,x,y,duration()); }
     @Override public Kind kind() { return Kind.WILDFIRE; }
     private final double x;
     private final double y;

@@ -4,6 +4,7 @@ import com.ecosphere.world.Biome;
 import java.util.Optional;
 /** Demonstrates a weather-override Command composed with the normal weather State. */
 public final class Drought extends TimedDisaster {
+    @Override public Disaster copyFor(Simulation receiver) { return new Drought(receiver,duration()); }
     @Override public Kind kind() { return Kind.DROUGHT; }
     public Drought(Simulation sim) { this(sim,WeatherEffects.droughtDuration()); }
     public Drought(Simulation sim,double duration) { super(sim,duration); }

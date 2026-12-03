@@ -33,6 +33,7 @@ public abstract class TimedDisaster implements Disaster {
     private void publish(SimEvent.Type type) { simulation.events().publish(SimEvent.disaster(type,simulation.eventTime(),name())); }
     protected void onStart() { }
     protected void onUpdate(double dt) { }
+    protected final double duration() { return duration; }
     protected final double elapsed() { return elapsed; }
     @Override public final com.ecosphere.sim.SaveData.DisasterData snapshot() {
         if(!started||finished)throw new IllegalStateException("Only active disasters belong in a save");

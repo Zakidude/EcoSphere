@@ -12,7 +12,7 @@ public final class Perception {
         var threats = new ArrayList<LivingThing>();
         var food = new ArrayList<LivingThing>();
         var peers = new ArrayList<LivingThing>();
-        for (LivingThing other : grid.queryRadius(self.x(), self.y(), self.visionRadius())) {
+        for (LivingThing other : grid.queryRadiusUnordered(self.x(), self.y(), self.visionRadius())) {
             if (other == self) { continue; }
             if (other.preyTypes().contains(self.species())) { threats.add(other); }
             if (self.preyTypes().contains(other.species())) { food.add(other); }

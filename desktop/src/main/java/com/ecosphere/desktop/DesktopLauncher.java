@@ -18,6 +18,7 @@ public final class DesktopLauncher {
         configuration.setWindowSizeLimits(960,640,-1,-1);
         configuration.useVsync(true);
         configuration.setForegroundFPS(60);
-        new Lwjgl3Application(new EcoSphereApplication(42L), configuration);
+        boolean demo=java.util.Arrays.asList(args).contains("--demo");
+        new Lwjgl3Application(new EcoSphereApplication(42L,demo), configuration);
     }
 }

@@ -7,6 +7,8 @@ import java.util.Random;
 /** Demonstrates encapsulation of java.util.Random's complete portable serial form, including its Gaussian cache. */
 public final class RandomState {
     private static final int MAX_BYTES=1024;
+    private static final String INITIAL=capture(new Random(0));
+    public static String initial() { return INITIAL; }
     private RandomState() { }
     public static String capture(Random random) {
         if(random.getClass()!=Random.class)throw new IllegalArgumentException("Unsupported Random implementation: "+random.getClass().getSimpleName());
@@ -16,6 +18,7 @@ public final class RandomState {
         } catch(IOException error) { throw new IllegalStateException("Cannot capture random state",error); }
     }
     public static Random restore(String encoded) {
+        if(INITIAL.equals(encoded))return new Random(0);
         try {
             if(encoded==null||encoded.length()>MAX_BYTES*2)throw new IllegalArgumentException("Invalid random state length");
             byte[] bytes=Base64.getDecoder().decode(encoded);

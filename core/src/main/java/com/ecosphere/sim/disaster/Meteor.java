@@ -3,6 +3,7 @@ import com.ecosphere.sim.*;
 import com.ecosphere.entity.DeathCause;
 /** Demonstrates an instant area-kill Command using spatial queries. */
 public final class Meteor extends TimedDisaster {
+    @Override public Disaster copyFor(Simulation receiver) { return new Meteor(receiver,x,y,radius); }
     @Override public Kind kind() { return Kind.METEOR; }
     private final double x;
     private final double y;

@@ -11,14 +11,16 @@ import java.util.*;
 public record SaveData(int version,String savedAt,long seed,long ticks,double simTime,double clockTime,
         double accumulator,double speed,boolean paused,double eventTime,String randomState,String disasterRandomState,
         long nextEntityId,List<Long> usedIds,List<EntityData> entities,WeatherData weather,
-        List<DisasterData> disasters,PopulationData population) {
-    private static final int CURRENT_VERSION=1;
+        List<DisasterData> disasters,PopulationData population,LodData lod) {
+    private static final int CURRENT_VERSION=2;
     public static int currentVersion() { return CURRENT_VERSION; }
     public SaveData {
         usedIds=List.copyOf(usedIds);entities=List.copyOf(entities);disasters=List.copyOf(disasters);
         Objects.requireNonNull(savedAt);Objects.requireNonNull(weather);Objects.requireNonNull(population);
         Objects.requireNonNull(randomState);Objects.requireNonNull(disasterRandomState);
     }
+    /** Immutable deterministic reduced-rate schedule configuration. */
+    public record LodData(boolean enabled,double x,double y,double radius) { }
     /** Immutable lifecycle memento. Lineage is not tracked by this simulation. */
     public record EntityData(SpeciesType species,long id,double x,double y,double previousX,double previousY,
             double age,double energy,boolean baby,double reproductionCooldown,boolean alive,DeathCause deathCause,

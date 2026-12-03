@@ -31,7 +31,7 @@ public final class WorldInteractionController extends InputAdapter implements Di
     public Tool tool() { return tool; }
     public void setSpawnSpecies(SpeciesType species) { spawnSpecies=species; }
     public SpeciesType spawnSpecies() { return spawnSpecies; }
-    public LivingThing selected() { if(selected!=null && !selected.isAlive())clearSelection();return selected; }
+    public LivingThing selected() { if(selected!=null && simulation.isPresentation())selected=simulation.entityById(selected.id());if(selected!=null && !selected.isAlive())clearSelection();return selected; }
     public boolean following() { return following; }
     public void setFollowing(boolean follow) { following=follow && selected()!=null; }
     public String message() { return message; }
@@ -48,7 +48,7 @@ public final class WorldInteractionController extends InputAdapter implements Di
         double x=worldX(screenX),y=worldY(screenY);
         switch(tool) {
             case SELECT -> { selected=simulation.findNearest(x,y,selectionRadius()).orElse(null);if(selected==null)following=false;message=selected==null ? "No entity here." : "Selected "+selected.species()+" #"+selected.id(); }
-            case SPAWN -> message=simulation.spawn(spawnSpecies,x,y).isPresent() ? "Spawned "+spawnSpecies : "Invalid habitat, world edge, or species cap.";
+            case SPAWN -> message=simulation.requestSpawn(spawnSpecies,x,y) ? "Spawned "+spawnSpecies : "Invalid habitat, world edge, or species cap.";
             case WILDFIRE, METEOR -> {
                 if(x>=0 && y>=0 && x<4096 && y<4096) {
                     simulation.triggerDisaster(tool==Tool.WILDFIRE ? new Wildfire(simulation,x,y) : new Meteor(simulation,x,y));

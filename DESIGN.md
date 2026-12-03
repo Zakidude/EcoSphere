@@ -1,5 +1,59 @@
 # EcoSphere Design
 
+## Final presentation guide (Milestone 11)
+
+This index describes the current implementation. The milestone notes below preserve
+historical decisions and measurements; earlier statements about reserved features,
+nearest-filtered terrain, synchronous updates or save version 1 describe earlier stages.
+No simulation sources or rules changed in Milestone 11. No bug fixes were made.
+
+Paths below are relative to this repository. Open the linked files during the demo.
+Each entry names real source classes and their role; client examples are explicitly
+identified rather than presented as additional pattern implementations.
+
+| OOP concept | Source examples and one-line explanations |
+| --- | --- |
+| Abstraction | [LivingThing](core/src/main/java/com/ecosphere/entity/LivingThing.java): abstract lifecycle hides species details behind update hooks.<br>[Animal](core/src/main/java/com/ecosphere/entity/Animal.java): shared metabolism and movement leave diet/behavior specialization to subclasses.<br>[Plant](core/src/main/java/com/ecosphere/entity/Plant.java): stationary growth and edible contracts hide plant-specific configuration. |
+| Inheritance | [Rabbit](core/src/main/java/com/ecosphere/species/Rabbit.java): inherits herbivore lifecycle and feeding behavior.<br>[Wolf](core/src/main/java/com/ecosphere/species/Wolf.java): inherits predator metabolism with its own constructor configuration.<br>[Grass](core/src/main/java/com/ecosphere/species/Grass.java): specializes Plant's weather-sensitivity hook. |
+| Polymorphism | [Simulation](core/src/main/java/com/ecosphere/sim/Simulation.java): calls entity lifecycle/movement hooks through LivingThing references.<br>[PriorityBehavior](core/src/main/java/com/ecosphere/behavior/PriorityBehavior.java): invokes decide through BehaviorStrategy without switching on species.<br>[Wildfire](core/src/main/java/com/ecosphere/sim/disaster/Wildfire.java): invokes exposeToFire/fleeFrom so plants and animals respond differently. |
+| Encapsulation | [LivingThing](core/src/main/java/com/ecosphere/entity/LivingThing.java): private energy/age/alive fields change through guarded lifecycle methods.<br>[SpatialGrid](core/src/main/java/com/ecosphere/world/SpatialGrid.java): private buckets and membership are accessed through query/update operations.<br>[SaveService](core/src/main/java/com/ecosphere/sim/SaveService.java): hides JSON validation and atomic file replacement behind checked operations. |
+| Interfaces | [Animal](core/src/main/java/com/ecosphere/entity/Animal.java): implements Movable and Edible contracts.<br>[Plant](core/src/main/java/com/ecosphere/entity/Plant.java): implements Edible without implementing Movable.<br>[SimplexNoise](core/src/main/java/com/ecosphere/gen/SimplexNoise.java): implements NoiseGenerator independently of its consumers. |
+
+| Pattern | Source examples and one-line explanations |
+| --- | --- |
+| Factory | [EntityFactory](core/src/main/java/com/ecosphere/sim/EntityFactory.java): centralizes species construction, behavior setup and IDs.<br>[Simulation](core/src/main/java/com/ecosphere/sim/Simulation.java): factory client validates habitat/caps before adding entities. |
+| Strategy | [WanderBehavior](core/src/main/java/com/ecosphere/behavior/WanderBehavior.java): seeded wandering implements the decision contract.<br>[FleeBehavior](core/src/main/java/com/ecosphere/behavior/FleeBehavior.java): replaces wandering when a threat is perceived.<br>[HuntBehavior](core/src/main/java/com/ecosphere/behavior/HuntBehavior.java): supplies pursuit steering independently of animal inheritance. |
+| Composite | [PriorityBehavior](core/src/main/java/com/ecosphere/behavior/PriorityBehavior.java): treats an ordered list of strategies as one strategy.<br>[Herbivore](core/src/main/java/com/ecosphere/entity/Herbivore.java): client composes Flee, SeekFood and Wander.<br>[Predator](core/src/main/java/com/ecosphere/entity/Predator.java): client composes Hunt and Wander. |
+| Observer | [EventBus](core/src/main/java/com/ecosphere/event/EventBus.java): delivers domain events to subscribed consumers.<br>[PopulationTracker](core/src/main/java/com/ecosphere/sim/PopulationTracker.java): listener records counters and history.<br>[PopulationGraphModel](ui/src/main/java/com/ecosphere/ui/PopulationGraphModel.java): presentation listener invalidates cached graph data. |
+| Singleton | [WorldClock](core/src/main/java/com/ecosphere/sim/WorldClock.java): one clock per calling thread through getInstance, isolating owner and presentation clocks.<br>[Simulation](core/src/main/java/com/ecosphere/sim/Simulation.java): clock client advances the owner's time.<br>[DayNightLighting](view/src/main/java/com/ecosphere/view/DayNightLighting.java): presentation consumer projects the clock fraction supplied by desktop. Only WorldClock implements this pattern. |
+| Decorator | [FractalNoise](core/src/main/java/com/ecosphere/gen/FractalNoise.java): wraps any NoiseGenerator and layers octaves behind the same contract.<br>[SimplexNoise](core/src/main/java/com/ecosphere/gen/SimplexNoise.java): wrapped base source.<br>[TerrainGenerator](core/src/main/java/com/ecosphere/gen/TerrainGenerator.java): client composes decorated elevation/moisture/temperature sources. |
+| State | [Animal](core/src/main/java/com/ecosphere/entity/Animal.java): guards enum-based action states and timed transitions.<br>[WeatherType](core/src/main/java/com/ecosphere/sim/WeatherType.java): enum states supply immutable effect configurations.<br>[WeatherSystem](core/src/main/java/com/ecosphere/sim/WeatherSystem.java): selects regional states from seed and simulation time. This is enum-based State rather than one class per state. |
+| Command | [Wildfire](core/src/main/java/com/ecosphere/sim/disaster/Wildfire.java): receiver-bound action with start/update/end lifecycle.<br>[Meteor](core/src/main/java/com/ecosphere/sim/disaster/Meteor.java): instant spatial-kill action through the same contract.<br>[SimulationRunner](core/src/main/java/com/ecosphere/sim/SimulationRunner.java): queues owner-thread consumers in FIFO order. |
+| Memento | [SaveData](core/src/main/java/com/ecosphere/sim/SaveData.java): immutable causal snapshot with version and nested data.<br>[SaveService](core/src/main/java/com/ecosphere/sim/SaveService.java): caretaker validates and persists full snapshots.<br>[LivingThing](core/src/main/java/com/ecosphere/entity/LivingThing.java): originator captures/restores its private state. |
+| Producer-Consumer | [SimulationRunner](core/src/main/java/com/ecosphere/sim/SimulationRunner.java): produces immutable publications through AtomicReference.<br>[EcoSphereApplication](desktop/src/main/java/com/ecosphere/desktop/EcoSphereApplication.java): consumes publications and acknowledges events on the render thread.<br>[Simulation](core/src/main/java/com/ecosphere/sim/Simulation.java): presentation proxy routes commands while exposing a separate render-owned copy. |
+
+Additional patterns are documented in the class table: Template Method in LivingThing,
+LRU caching in ChunkManager, and immutable value objects throughout the snapshot model.
+
+### Demo and diagrams
+
+- [Entity hierarchy](docs/uml-entities.md)
+- [Behavior strategies](docs/uml-behaviors.md)
+- [Simulation and events](docs/uml-simulation-events.md)
+- [Threading and snapshots](docs/uml-threading.md)
+- [Five-minute demonstration](docs/DEMO_SCRIPT.md)
+- [Twenty viewer questions](docs/QA.md)
+
+Demo launch is `./gradlew :desktop:run --args="--demo"`. It starts seed 42 at
+(2048,1984), 1x speed and graph visible. C toggles a 56-second looping camera tour;
+press C again before manually selecting/following or navigating. The tour is purely
+presentation code in [DemoTour](view/src/main/java/com/ecosphere/view/DemoTour.java),
+with immutable DemoTour.Point waypoints. Its elapsed time is independent of simulation
+time, so it continues while the simulation is paused. LOD defaults off; leave it off
+when comparing deterministic runs, since camera input influences enabled LOD.
+
+## Class catalog and milestone history
+
 | Class | OOP concept | Pattern |
 | --- | --- | --- |
 | `gen.NoiseGenerator` | Abstraction of a scalar noise source | Strategy |
@@ -982,3 +1036,74 @@ errors that preserve the running world. No GL errors occurred. The inspected exp
 is `build/save-load-10a.png`; harnesses and test saves remain ignored build artifacts.
 The full Gradle build passes, including the unchanged 5000-animal 50 ms tick budget
 (latest full-run result: 42.219 ms/tick). No threshold was loosened.
+
+## Threading and performance (Milestone 10B)
+
+| Class | OOP concept | Pattern |
+| --- | --- | --- |
+| `sim.SimulationRunner` | Encapsulated single-owner worker, FIFO actions and joined lifecycle | Producer-Consumer; Command queue |
+| `sim.SimulationRunner.Snapshot` | Transitively immutable publication and timing/event envelope | Value Object; Memento transfer |
+| `sim.SaveData.LodData` | Immutable deterministic scheduling configuration | Memento |
+| `sim.SimulationRunnerTest` | Tests ownership barriers, deterministic ticks, immutable data, LOD replay and shutdown | Producer-Consumer verification |
+
+- SimulationRunner exclusively owns the running Simulation. A dedicated named worker
+  advances fixed 0.05-second intervals. Rendering never calls advance/update. Speed
+  scales simulation time within those intervals; pause still permits command draining
+  and snapshot publication. There is no variable render delta in simulation physics.
+- ConcurrentLinkedQueue accepts FIFO commands. AtomicReference publishes an immutable
+  snapshot after each worker cycle. Render/UI retain a separate reconstructed world:
+  no entity, grid, Random, tracker, active command, event bus or chunk cache is shared
+  with the running owner. Simulation presentation methods route mutations to the queue
+  and queries to the newest render-owned copy. Selection refreshes by stable ID.
+- Presentation transfers reuse immutable SaveData DTO structure but intentionally use
+  placeholder RNG/strategy internals: they contain display state, not a resumable save.
+  Only the worker captures real causal Mementos for saving. This avoids serializing
+  thousands of Random streams each tick. Ages/species/baby flags determine immutable
+  display size. Entity previous/current positions support interpolation by snapshot age.
+- Event notifications travel in the immutable envelope. An atomic acknowledgement
+  retires consumed event prefixes without losing notifications when rendering skips
+  publications. The render event bus feeds corpse animation and graph invalidation.
+  Fire emitters use stable location/start-tick identity across reconstructed commands.
+- Spawn, remove-by-ID, weather/disasters, pause/speed, saving and preparation of load/
+  new-world replacements run on the owner queue. Rendering installs completed replacement
+  Mementos after joining the old worker and disposes old presentation resources. Exit
+  stops, unparks and joins the worker. WorldClock is now a thread-scoped Singleton:
+  the simulation clock and render-copy clock cannot overwrite one another.
+- Optional L toggles simulation LOD (default disabled). Beyond configurable radius
+  600 around camera focus, update eligibility is `(tick - entityId) mod 4 == 0`;
+  eligible entities integrate four timesteps. Near entities update every tick. A reused
+  schedule list bounds tick allocation. Terrain guards, hazards and population caps
+  remain enforced. Seed plus the same tick-indexed command/focus trace is reproducible;
+  camera-dependent LOD intentionally changes outcomes when camera input changes.
+  With LOD disabled, camera movement and render cadence never affect simulation.
+- Save format 2 adds LodData. Format-1 files migrate to disabled LOD with default focus
+  and radius; unsupported versions still fail clearly. Full causal save/load replay
+  remains tested. UI/particle/camera state remains outside saves.
+- SpatialGrid caches boxed keys for the world's standard cell range, eliminating
+  repeated key allocation in common queries. Squared-distance inclusion avoids hypot.
+  Perception requests owned unordered results and applies its existing distance/ID
+  ordering, avoiding a redundant full-result ID sort and immutable copy. Public
+  queryRadius still returns immutable ID-ordered results.
+- The status overlay adds average/max owner tick milliseconds, snapshot age and render
+  FPS. The live worker timings cover commands and physics; separate publication and
+  presentation-copy costs are outside that physics measurement.
+
+### Milestone 10B verification and profile
+
+The paired headless profile used the preceding commit and current code, Java 21,
+512 MiB heap, the same 5,000 animals, flat terrain, seeded positions, 30 warm-up ticks
+and 100 measured ticks. LOD was disabled in both runs. It measures the complete core
+advance call, excluding rendering/publication, with identical workload and no relaxed
+performance threshold:
+
+| Version | Average tick | Worst tick |
+| --- | ---: | ---: |
+| Before | 44.669 ms | 64.233 ms |
+| After | 31.251 ms | 49.078 ms |
+
+The ordinary 5,000-animal regression also passed at 30.994 ms average. Runner tests
+compare exact causal state after commanded ticks with different snapshot-polling
+rates, FIFO ordering, repeated worker start/join, rejected post-close commands,
+transitive snapshot immutability and LOD restoration/replay. A real hidden LWJGL3
+check exercised queued save/load, rapid new-world/load requests and rendering, checked
+one active simulation worker and zero after joined shutdown. Core has no libGDX imports.

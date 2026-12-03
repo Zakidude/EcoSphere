@@ -40,6 +40,33 @@ public final class Simulation {
     private final Map<Long,com.ecosphere.world.Biome> weatherBiomes = new java.util.HashMap<>();
     private static final int WEATHER_BIOME_CACHE_SIZE = 65536;
 
+    private boolean lodEnabled;
+    private double focusX=2048,focusY=2048,lodRadius=600;
+    private final java.util.List<LivingThing> scheduled=new ArrayList<>();
+    public void configureLod(boolean enabled,double x,double y,double radius) {
+        if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(radius)||radius<=0)throw new IllegalArgumentException("Invalid LOD focus");
+        if(commands!=null){commands.accept(s->s.configureLod(enabled,x,y,radius));return;}
+        lodEnabled=enabled;focusX=x;focusY=y;lodRadius=radius;
+    }
+    public boolean lodEnabled() { return presentation!=null ? presentation.lodEnabled() : lodEnabled; }
+    private double entityStep(LivingThing entity) { return lodEnabled && Math.hypot(entity.x()-focusX,entity.y()-focusY)>lodRadius ? STEP*4 : STEP; }
+    private Simulation presentation;
+    private java.util.function.Consumer<java.util.function.Consumer<Simulation>> commands;
+    private long publicationNanos;
+    private double publishedAverage,publishedMax;
+    public void attachCommands(java.util.function.Consumer<java.util.function.Consumer<Simulation>> sink) { commands=sink; }
+    public boolean isPresentation() { return commands!=null; }
+    public void refreshPresentation(Simulation copy,java.util.List<com.ecosphere.event.SimEvent> notifications,long nanos,double average,double maximum) {
+        for(var event:notifications)events.publish(event);
+        presentation=copy;publicationNanos=nanos;publishedAverage=average;publishedMax=maximum;
+    }
+    public double snapshotAgeMillis() { return publicationNanos==0 ? 0 : (System.nanoTime()-publicationNanos)/1e6; }
+    public double maximumTickMillis() { return publishedMax; }
+    public LivingThing entityById(long id) { return entities().stream().filter(e->e.id()==id).findFirst().orElse(null); }
+    public boolean requestSpawn(SpeciesType type,double x,double y) {
+        if(commands==null)return spawn(type,x,y).isPresent();
+        if(!canSpawn(type,x,y))return false;commands.accept(s->s.spawn(type,x,y));return true;
+    }
     public Simulation(TerrainGenerator terrain, ChunkManager chunks, Random random) {
         this.terrain = Objects.requireNonNull(terrain);
         this.chunks = Objects.requireNonNull(chunks);
@@ -58,11 +85,17 @@ public final class Simulation {
     public void activateClock() { WorldClock.getInstance().setTime(time()); }
     public long seed() { return terrain.seed().orElseThrow(()->new IllegalStateException("Saving requires standard seed-generated terrain")); }
     /** Captures all causal state while keeping caches, callbacks and wall-clock profiling out of the Memento. */
+    /** Immutable presentation transfer; placeholder RNG/strategies are never advanced or persisted by the UI. */
+    public SaveData presentationSnapshot() {
+        return new SaveData(SaveData.currentVersion(),"2026-01-01T00:00:00Z",seed(),steps,time(),time(),accumulator,speed,paused,eventTime,
+            RandomState.initial(),RandomState.initial(),factory.nextId(),entities.stream().map(LivingThing::id).toList(),
+            entities.stream().map(LivingThing::presentationSnapshot).toList(),weather.snapshot(),disasters.stream().map(com.ecosphere.sim.disaster.Disaster::snapshot).toList(),tracker.snapshot(),new SaveData.LodData(lodEnabled,focusX,focusY,lodRadius));
+    }
     public SaveData snapshot(String savedAt) {
         return new SaveData(SaveData.currentVersion(),savedAt,seed(),steps,time(),time(),accumulator,speed,paused,eventTime,
                 RandomState.capture(random),RandomState.capture(disasterRandom),factory.nextId(),
                 usedIds.stream().sorted().toList(),entities.stream().map(LivingThing::snapshot).toList(),weather.snapshot(),
-                disasters.stream().map(com.ecosphere.sim.disaster.Disaster::snapshot).toList(),tracker.snapshot());
+                disasters.stream().map(com.ecosphere.sim.disaster.Disaster::snapshot).toList(),tracker.snapshot(),new SaveData.LodData(lodEnabled,focusX,focusY,lodRadius));
     }
     /** Restores in isolation; the active clock is changed only after every entity and invariant validates. */
     public static Simulation restore(SaveData data) {
@@ -96,6 +129,7 @@ public final class Simulation {
             entity.configureReproduction(()->offspringNear(entity));grid.insert(entity);
         }
         for(var command:data.disasters())disasters.add(com.ecosphere.sim.disaster.TimedDisaster.restore(this,command));
+        configureLod(data.lod().enabled(),data.lod().x(),data.lod().y(),data.lod().radius());
         steps=data.ticks();accumulator=data.accumulator();setSpeed(data.speed());paused=data.paused();eventTime=data.eventTime();
     }
     /** Seeds one initial population, sampling terrain directly without filling the chunk cache. */
@@ -141,6 +175,7 @@ public final class Simulation {
 
     /** Read-only spawn validation shared by the UI preview and the spawn command. */
     public boolean canSpawn(SpeciesType type, double x, double y) {
+        if(presentation!=null)return presentation.canSpawn(type,x,y);
         Objects.requireNonNull(type, "type");
         if (!Double.isFinite(x) || !Double.isFinite(y) || x < 0 || y < 0 || x >= 4096 || y >= 4096) { return false; }
         var config = com.ecosphere.species.SpeciesConfig.forType(type);
@@ -158,6 +193,7 @@ public final class Simulation {
 
     /** Immediately removes an owned entity, notifying observers before it leaves the list, including while paused. */
     public boolean remove(LivingThing entity) {
+        if(commands!=null){long id=entity.id();commands.accept(s->{var e=s.entityById(id);if(e!=null)s.remove(e);});return true;}
         if (entity == null || !entities.contains(entity)) { return false; }
         if (entity.isAlive()) { entity.die(com.ecosphere.entity.DeathCause.REMOVED); }
         events.publish(new com.ecosphere.event.SimEvent(com.ecosphere.event.SimEvent.Type.DIED,
@@ -169,6 +205,7 @@ public final class Simulation {
 
     /** Uses spatial buckets and exact distance; equal-distance results prefer the lower entity ID. */
     public java.util.Optional<LivingThing> findNearest(double x, double y, double radius) {
+        if(presentation!=null)return presentation.findNearest(x,y,radius);
         return grid.queryRadius(x, y, radius).stream().min(java.util.Comparator
                 .comparingDouble((LivingThing entity) -> Math.hypot(entity.x() - x, entity.y() - y))
                 .thenComparingLong(LivingThing::id));
@@ -195,6 +232,7 @@ public final class Simulation {
 
     /** Advances all accumulated time; pause preserves the fractional remainder. */
     public void advance(double realSeconds) {
+        if(commands!=null)throw new IllegalStateException("Render snapshots cannot advance");
         if (!Double.isFinite(realSeconds) || realSeconds < 0 || !Double.isFinite(realSeconds * speed + accumulator)) {
             throw new IllegalArgumentException("Invalid elapsed time");
         }
@@ -212,11 +250,13 @@ public final class Simulation {
                 entity.beginTick(); grid.update(entity);
                 entity.applyWeather(weatherAt(entity.x(),entity.y()));
             }
-            for (LivingThing entity : entities) { entity.prepareMovement(grid, STEP); }
+            scheduled.clear();
+            for(var entity:entities)if(!lodEnabled || entityStep(entity)==STEP || Math.floorMod(steps-entity.id(),4)==0)scheduled.add(entity);
+            for (LivingThing entity : scheduled) { entity.prepareMovement(grid, entityStep(entity)); }
             for(var disaster:disasters)for(var entity:entities)disaster.steer(entity);
-            for (LivingThing entity : entities) { entity.update(STEP); }
-            for (LivingThing entity : entities) { entity.applyMovement(terrain, STEP); }
-            for (LivingThing entity : entities) { entity.resolveActions(grid,events,(steps+1)*STEP); }
+            for (LivingThing entity : scheduled) { entity.update(entityStep(entity)); }
+            for (LivingThing entity : scheduled) { entity.applyMovement(terrain, entityStep(entity)); }
+            for (LivingThing entity : scheduled) { entity.resolveActions(grid,events,(steps+1)*STEP); }
             collectDead();
             for(var entity:entities)grid.update(entity);
             for (LivingThing parent : List.copyOf(entities)) {
@@ -235,11 +275,13 @@ public final class Simulation {
     }
 
     public void setSpeed(double speed) {
+        if(commands!=null){commands.accept(s->s.setSpeed(speed));return;}
         if (!Double.isFinite(speed) || speed <= 0 || speed > 64) { throw new IllegalArgumentException("Speed must be in (0,64]"); }
         this.speed = speed;
     }
     /** Disaster overrides take precedence over forced weather; newest applicable command wins. */
     public WeatherType weatherAt(double x,double y) {
+        if(presentation!=null)return presentation.weatherAt(x,y);
         if(!Double.isFinite(x)||!Double.isFinite(y)||x<0||y<0||x>=4096||y>=4096)throw new IllegalArgumentException("Outside world");
         long key=((long)(int)Math.floor(x)<<32)|((int)Math.floor(y)&0xffffffffL);
         var biome=weatherBiomes.get(key);
@@ -255,11 +297,12 @@ public final class Simulation {
         return weather.at(x,y,biome);
     }
     /** Null restores the natural deterministic regional cycle; changing weather consumes no randomness. */
-    public void forceWeather(WeatherType type) { weather.force(type); }
-    public java.util.Optional<WeatherType> forcedWeather() { return weather.forced(); }
-    public List<com.ecosphere.sim.disaster.Disaster> activeDisasters() { return List.copyOf(disasters); }
+    public void forceWeather(WeatherType type) { if(commands!=null){commands.accept(s->s.forceWeather(type));return;} weather.force(type); }
+    public java.util.Optional<WeatherType> forcedWeather() { if(presentation!=null)return presentation.forcedWeather(); return weather.forced(); }
+    public List<com.ecosphere.sim.disaster.Disaster> activeDisasters() { if(presentation!=null)return presentation.activeDisasters(); return List.copyOf(disasters); }
     public double eventTime() { return eventTime; }
     public void triggerDisaster(com.ecosphere.sim.disaster.Disaster disaster) {
+        if(commands!=null){commands.accept(s->s.triggerDisaster(disaster.copyFor(s)));return;}
         Objects.requireNonNull(disaster);
         if(disaster.simulation()!=this)throw new IllegalArgumentException("Disaster belongs to a different simulation");
         eventTime=time();disaster.start();
@@ -279,20 +322,21 @@ public final class Simulation {
         }
         entities.removeIf(entity->!entity.isAlive());
     }
-    public void togglePause() { paused = !paused; }
-    public boolean isPaused() { return paused; }
-    public double speed() { return speed; }
-    public long stepCount() { return steps; }
-    public double time() { return steps * STEP; }
+    public void togglePause() { if(commands!=null){commands.accept(Simulation::togglePause);return;} paused = !paused; }
+    public boolean isPaused() { if(presentation!=null)return presentation.isPaused(); return paused; }
+    public double speed() { if(presentation!=null)return presentation.speed(); return speed; }
+    public long stepCount() { if(presentation!=null)return presentation.stepCount(); return steps; }
+    public double time() { if(presentation!=null)return presentation.time(); return steps * STEP; }
     public com.ecosphere.world.SpatialGrid spatialGrid() { return grid; }
-    public double averageTickMillis() { return measuredTicks == 0 ? 0 : totalTickNanos / measuredTicks / 1_000_000; }
-    public double interpolationAlpha() { return paused ? 1 : Math.clamp(accumulator / STEP, 0, 1); }
-    public List<LivingThing> entities() { return readOnlyEntities; }
+    public double averageTickMillis() { if(commands!=null)return publishedAverage; return measuredTicks == 0 ? 0 : totalTickNanos / measuredTicks / 1_000_000; }
+    public double interpolationAlpha() { if(commands!=null)return isPaused()?1:Math.clamp(snapshotAgeMillis()/50,0,1); return paused ? 1 : Math.clamp(accumulator / STEP, 0, 1); }
+    public List<LivingThing> entities() { if(presentation!=null)return presentation.entities(); return readOnlyEntities; }
     public TerrainGenerator terrain() { return terrain; }
     public ChunkManager chunks() { return chunks; }
     public com.ecosphere.event.EventBus events() { return events; }
-    public PopulationTracker populationTracker() { return tracker; }
+    public PopulationTracker populationTracker() { if(presentation!=null)return presentation.populationTracker(); return tracker; }
     public Map<SpeciesType, Long> counts() {
+        if(presentation!=null)return presentation.counts();
         return tracker.counts();
     }
 }

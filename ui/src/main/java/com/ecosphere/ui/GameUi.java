@@ -41,7 +41,7 @@ public final class GameUi extends InputAdapter implements Disposable {
         noticeText=new Label("",skin);noticeText.setWrap(true);notice.setBackground(skin.getDrawable("panel"));notice.pad(8);notice.add(noticeText).grow();
         notice.setTouchable(Touchable.disabled);notice.setVisible(false);stage.addActor(notice);
         help=new Window("KEYS & TOOLS [H]",skin);help.setMovable(false);help.setModal(true);help.pad(18);
-        Label text=new Label("WASD / arrows - smooth camera pan\nWheel - zoom toward cursor\nRight / middle drag - camera pan\nLeft click - select / active tool\nEsc - clear selection and follow\nF - toggle follow selected\nG - population graph\nTAB - controls panel\nH - this help window\nM - minimap\nT - icons and shadows\nN - day/night lighting\nF3 - terrain quality High / Low\nF5 / F9 - quick save / load slot 1\nSPACE - pause / play\n[ / ] - halve / double speed\nMinimap click / drag - navigate\n\nSpawn: choose species, then click map.\nGreen cursor = valid; red = invalid.\nRemove uses the same nearby selection.\nDisasters: scroll Controls; click map for\nWildfire / Meteor. Force Auto restores weather.\nSave / Load and New World: scroll Controls.\nRandom fills a seed; New World starts it.\nBirths include the starting population.",skin);
+        Label text=new Label("WASD / arrows - smooth camera pan\nWheel - zoom toward cursor\nRight / middle drag - camera pan\nLeft click - select / active tool\nEsc - clear selection and follow\nF - toggle follow selected\nG - population graph\nC - start / stop camera tour\nTAB - controls panel\nH - this help window\nM - minimap\nT - icons and shadows\nN - day/night lighting\nF3 - terrain quality High / Low\nL - toggle simulation LOD\nF5 / F9 - quick save / load slot 1\nSPACE - pause / play\n[ / ] - halve / double speed\nMinimap click / drag - navigate\n\nSpawn: choose species, then click map.\nGreen cursor = valid; red = invalid.\nRemove uses the same nearby selection.\nDisasters: scroll Controls; click map for\nWildfire / Meteor. Force Auto restores weather.\nSave / Load and New World: scroll Controls.\nRandom fills a seed; New World starts it.\nBirths include the starting population.",skin);
         ScrollPane helpScroll=new ScrollPane(text,skin);helpScroll.setScrollingDisabled(true,false);help.add(helpScroll).grow().row();TextButton close=new TextButton("Close help [H]",skin);help.add(close).growX().height(30).padTop(12);
         close.addListener(new com.badlogic.gdx.scenes.scene2d.utils.ClickListener(){@Override public void clicked(InputEvent event,float x,float y){help.setVisible(false);}});
         help.setVisible(false);stage.addActor(help);
@@ -61,9 +61,11 @@ public final class GameUi extends InputAdapter implements Disposable {
         inspector.refresh();controls.refresh(camera.position.x,camera.position.y);stats.refresh(camera.position.x,camera.position.y);
         noticeSeconds=Math.max(0,noticeSeconds-dt);notice.setVisible(noticeSeconds>0);
         status.setText(String.format(Locale.ROOT,"EcoSphere  |  Seed %d  |  %.0f, %.0f  |  Chunks %d / %d visible  |  %.1fx%s  |  H help",seed,camera.position.x,camera.position.y,loaded,visible,simulation.speed(),simulation.isPaused()?" PAUSED":""));
+        status.setText(status.getText()+String.format(Locale.ROOT," | Tick %.1f/%.1f ms | Snapshot %.0f ms | %d FPS",simulation.averageTickMillis(),simulation.maximumTickMillis(),simulation.snapshotAgeMillis(),Gdx.graphics.getFramesPerSecond()));
         stage.act(Math.min(dt,.1f));stage.draw();
     }
     public boolean blocksCameraKeyboard() { return help.isVisible() || stage.getKeyboardFocus()!=null; }
+    public void showPopulationGraph(boolean visible) { graph.setVisible(visible); }
     public void showMessage(String message) { noticeText.setText(message);noticeSeconds=6;notice.setVisible(true); }
     public boolean blocksPointer(int x,int y) {
         Vector2 point=stage.screenToStageCoordinates(new Vector2(x,y));

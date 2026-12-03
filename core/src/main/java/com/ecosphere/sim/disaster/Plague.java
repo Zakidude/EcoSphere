@@ -5,6 +5,7 @@ import com.ecosphere.entity.DeathCause;
 import java.util.*;
 /** Demonstrates an instant Command selecting an exact seeded percentage without replacement. */
 public final class Plague extends TimedDisaster {
+    @Override public Disaster copyFor(Simulation receiver) { return new Plague(receiver,species,fraction); }
     @Override public Kind kind() { return Kind.PLAGUE; }
     private final SpeciesType species;
     private final double fraction;

@@ -10,6 +10,7 @@ import java.util.Optional;
 public interface Disaster {
     /** Demonstrates type-safe presentation metadata independent of command names. */
     enum Kind { DROUGHT, BLIZZARD, WILDFIRE, PLAGUE, METEOR }
+    default Disaster copyFor(Simulation receiver) { throw new IllegalStateException("Unsupported command copy"); }
     Kind kind();
     default com.ecosphere.sim.SaveData.DisasterData snapshot() { throw new IllegalStateException("Custom disaster cannot be saved"); }
     void start();

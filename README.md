@@ -1,10 +1,57 @@
 # EcoSphere
 
-Milestones 1–10A: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
+Milestones 1–11: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
 smooth camera controls, a minimap, a spatially indexed population cycle, animated creatures, a Scene2D interface, detailed terrain/day-night visuals, regional weather, disaster controls, and deterministic save/load.
 
 Requires a JDK 21 installation and a desktop with OpenGL support. The Gradle wrapper
 fetches Gradle and dependencies on the first build.
+
+## Features and demonstration
+
+- Eight procedural biomes across a 4096x4096 world, streamed chunk textures and minimap.
+- Six species with hunger, feeding, reproduction, aging and animated presentation.
+- Regional weather, five disaster commands and clock-driven lighting.
+- Inspection/follow, population graph, spawn/remove tools and three save slots.
+- A dedicated simulation worker, immutable handoff and optional deterministic LOD.
+- Generated art and UI; no external art pack is needed to run the project.
+
+Launch the presentation preset from the project root:
+
+```powershell
+.\gradlew.bat :desktop:run --args="--demo"
+```
+
+On macOS/Linux: `./gradlew :desktop:run --args="--demo"`.
+Demo mode starts seed 42 at tile (2048,1984), speed 1x, with the graph open. Press
+**C** to start/stop a gentle looping camera tour; it starts off so inspection is
+immediately usable. Stop the tour before manual navigation or following. The tour
+continues while the simulation is paused. Leave LOD off for camera-independent replay.
+G toggles the graph, H lists keys, and N/F3 compare lighting and quality.
+
+See [the five-minute script](docs/DEMO_SCRIPT.md), [viewer Q&A](docs/QA.md), and
+[the source-linked OOP/pattern guide](DESIGN.md#final-presentation-guide-milestone-11).
+UML: [entities](docs/uml-entities.md), [strategies](docs/uml-behaviors.md),
+[events](docs/uml-simulation-events.md), [threading](docs/uml-threading.md).
+
+## Taking screenshots
+
+1. Launch demo mode at 1280x720 and wait until terrain and minimap finish loading.
+2. Press C for a tour shot, then C to hold the camera. Press SPACE and confirm PAUSED
+   to freeze biology; weather cosmetics may continue. G/TAB hide or show panels.
+3. Capture the app with **Win+Shift+S** on Windows or your OS screenshot tool. Save
+   PNGs under `docs/screenshots/` (create that folder locally). Suggested names:
+   `world.png`, `inspector.png`, `population.png`, and `weather.png`.
+4. For inspection, select an animal and zoom in; for population, show G; for weather,
+   scroll Controls and force Rain/Storm. Return to Auto after the shot. Use New World
+   seed 42 before comparing scenes; do not describe different command histories as
+   identical simulation runs.
+5. Review that text is legible and no loading gaps/dialogs obscure the subject. Add
+   real image embeds only after capturing files, for example
+   `![Seed-42 world](docs/screenshots/world.png)` in this README. Mermaid files render
+   in a Mermaid-capable Markdown viewer; they contain no generated image assets.
+
+Screenshots are optional documentation artifacts, not runtime assets. This milestone
+adds the demo preset, camera tour and docs; it makes no simulation changes or bug fixes.
 
 ## Build and test
 
@@ -176,9 +223,25 @@ the current world running. A failed save preserves the previous file. Loading re
 time, pause, speed, entities, exact behavior/action/cooldown state, weather, active
 disasters, counters/history and all simulation random streams. Terrain is regenerated
 from its seed. Camera, selection, corpse animation and cosmetic particles reset;
-visual quality/lighting preferences stay. Format version 1 supports built-in species
+visual quality/lighting preferences stay. Format version 2 supports built-in species
 and strategies. Parent/offspring lineage remains untracked. DESIGN.md documents the
 complete Memento and restoration invariants.
+
+Milestone 10B runs simulation on a dedicated 20 Hz worker. Rendering and UI read
+their own copy of immutable published state; all world-edit controls and persistence
+actions queue to the worker. Load, New World and exit stop/join the previous worker.
+The status line includes tick average/max, snapshot age and render FPS.
+
+**L** toggles simulation LOD, disabled by default. Distant entities update every
+fourth tick beyond a 600-tile camera radius. It is deterministic for the same seed
+and camera/command sequence; camera-dependent LOD can change outcomes when you move
+the camera differently. Disable it for camera-independent replay. Format-2 saves
+preserve LOD configuration and format-1 saves migrate automatically.
+
+The paired 5,000-animal headless profile improved average/worst tick time from
+44.669/64.233 ms to 31.251/49.078 ms with LOD disabled. See DESIGN.md for the fixture,
+ownership boundaries and checks. Run threading tests with
+`.\gradlew.bat :core:test --tests "*SimulationRunnerTest"`.
 
 Below the slots, **New World** accepts a signed 64-bit seed. **Random** fills a seed
 without affecting the running simulation; click New World to start it. Load and
