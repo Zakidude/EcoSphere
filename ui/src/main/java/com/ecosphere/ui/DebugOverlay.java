@@ -8,6 +8,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.utils.Disposable;
 import java.util.Locale;
+import com.ecosphere.sim.Simulation;
 
 /** Demonstrates encapsulation of debug text, screen-space drawing, and UI resource ownership. */
 public final class DebugOverlay implements Disposable {
@@ -27,7 +28,7 @@ public final class DebugOverlay implements Disposable {
         }
     }
 
-    public void render(long seed, float x, float y, int loaded, int visible, int drawn) {
+    public void render(long seed, float x, float y, int loaded, int visible, int drawn, Simulation simulation) {
         int width = Gdx.graphics.getWidth();
         int height = Gdx.graphics.getHeight();
         projection.setToOrtho2D(0, 0, width, height);
@@ -35,9 +36,16 @@ public final class DebugOverlay implements Disposable {
         String text = String.format(Locale.ROOT,
                 "Seed: %d%nCamera tile: %.1f, %.1f%nLoaded chunks: %d%nVisible chunks: %d (drawn: %d)%nWASD / Arrows: smooth pan | Wheel: zoom%nRight / Middle drag: pan | M: minimap",
                 seed, x, y, loaded, visible, drawn);
+        var counts = simulation.counts();
+        text += String.format(Locale.ROOT, "%nSim: %.3fx%s | SPACE pause | [ / ] speed%n", simulation.speed(),
+                simulation.isPaused() ? " (paused)" : "");
+        for (var type : com.ecosphere.species.SpeciesType.values()) {
+            text += type + ": " + counts.get(type) + "  ";
+            if (type == com.ecosphere.species.SpeciesType.WOLF) { text += "\n"; }
+        }
         batch.begin();
         batch.setColor(0, 0, 0, 0.75f);
-        batch.draw(background, 8, height - 134, 370, 126);
+        batch.draw(background, 8, height - 188, 440, 180);
         batch.setColor(1, 1, 1, 1);
         font.draw(batch, text, 18, height - 18);
         batch.end();

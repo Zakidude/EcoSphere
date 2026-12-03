@@ -22,9 +22,30 @@
 | `world.MinimapProjection` | Encapsulation of pure coordinate conversion and edge clamping | — |
 | `view.CameraSettings` | Encapsulation of immutable acceleration, damping, and zoom tuning | Value Object |
 | `view.Minimap` | Encapsulation of background terrain sampling, GPU ownership, and captured input | — |
+| `entity.LivingThing` | Encapsulated identity, energy, lifespan, position; abstract lifecycle hook | Template Method |
+| `entity.Movable` | Movement abstraction | — |
+| `entity.Reproducible` | Future reproduction contract abstraction | — |
+| `entity.Edible` | Edible energy abstraction | — |
+| `entity.DietType` | Type-safe diet abstraction | — |
+| `entity.Animal` | Inherited metabolism; Movable polymorphism | Template Method specialization |
+| `entity.Herbivore` | Animal specialization with plant diet | — |
+| `entity.Predator` | Animal specialization with animal diet | — |
+| `entity.Plant` | Inherited lifecycle; stationary Edible implementation | Template Method specialization |
+| `species.SpeciesType` | Closed species identifier set | Factory discriminator |
+| `species.Deer` | Herbivore inheritance; constructor-configured stats | — |
+| `species.Rabbit` | Herbivore inheritance; constructor-configured stats | — |
+| `species.Wolf` | Predator inheritance; constructor-configured stats | — |
+| `species.Fox` | Predator inheritance; constructor-configured stats | — |
+| `species.Grass` | Plant inheritance; growth and habitat configuration | — |
+| `species.Tree` | Plant inheritance; growth and habitat configuration | — |
+| `sim.EntityFactory` | Encapsulated construction and world-local identity allocation | Factory |
+| `sim.Simulation` | Composition and injected Random; polymorphic entity updates | Fixed timestep accumulator |
+| `sim.WorldClock` | Encapsulated active-world time | Singleton |
+| `view.EntityRenderer` | Appearance polymorphism through LivingThing | — |
+| `ui.SimulationControls` | InputAdapter inheritance; simulation key encapsulation | — |
 
-Milestone 4 adds smooth camera controls and a whole-world minimap, with no entities or
-simulation. Core uses only the Java standard library. Production classes above use
+Milestone 5 adds an entity hierarchy and basic fixed-step simulation, without
+behaviors or a spatial grid. Core uses only the Java standard library. Production classes above use
 the `com.ecosphere` prefix. Application lifecycle wiring moved from view to desktop
 so view never needs a dependency on UI.
 
@@ -54,7 +75,7 @@ so view never needs a dependency on UI.
   preserves window aspect ratio. Camera bounds include the entire visible rectangle.
   On extreme window aspect ratios zoom is further capped so visible chunks fit the
   LRU and the viewport fits the world, avoiding cache thrashing or exposed borders.
-- Entities, simulation, and additional panels remain for later milestones.
+- Behaviors, reproduction, a spatial grid, and additional panels remain for later milestones.
 
 ## Smooth camera and minimap
 
@@ -148,3 +169,65 @@ Regenerated 1024x1024 previews are saved as `build/terrain-preview-42.png`,
 `view.CameraControllerTest` also covers frame-rate independence, acceleration and
 damping, cursor-anchored zoom, middle/right dragging, settings validation, and
 minimap gesture capture through the actual InputMultiplexer.
+
+## Entity lifecycle and simulation (Milestone 5)
+
+- `LivingThing.update(dt)` is a final template method with abstract `onUpdate(dt)`.
+  This resolves the request for both a template and an abstract update: subclasses
+  specialize the hook while aging, finite/nonnegative time validation, lifespan
+  truncation, and old-age death remain enforced centrally. Dead entities cannot
+  gain/lose energy, age, or move. Energy is clamped to 0..maxEnergy.
+- Animals implement Movable, drain energy per simulated second, die immediately at
+  zero energy, and expose hunger as a normalized energy deficit. Herbivore and
+  Predator supply DietType polymorphically. Plants grow energy slowly from 30%
+  capacity and implement Edible; eating kills them and removes their edible value.
+  Reproducible is a future-facing interface only: no reproduction or behaviors run.
+- Each species configures its stats and immutable habitat set in its constructor.
+  No type inspection selects update behavior. Only the factory switches SpeciesType
+  to select a constructor. IDs are positive, monotonic, unique within a factory/world;
+  independent simulations intentionally reuse ID sequences for deterministic replay.
+  Direct constructors require caller-supplied unique IDs. Simulation rejects duplicate
+  IDs on manual insertion.
+- Animals have no autonomous motion yet. Movable exposes speed and guarded relocation;
+  positions stay unchanged during update until behaviors are introduced.
+- Simulation owns the terrain/chunk references, injected Random, entity list, and
+  factory. Its read-only entity view prevents callers from bypassing insertion guards.
+  A 0.05-second accumulator calls the same update on each LivingThing and removes dead
+  entities. Time is never dropped; speed scales newly supplied elapsed time. Pause
+  preserves the fractional remainder. UI speed is bounded to 0.125..64; SPACE toggles
+  pause and [ / ] halve/double speed. Camera input and rendering continue while paused.
+- WorldClock is the singleton for one active world. Simulation initialization resets
+  it; fixed steps publish `stepCount * 0.05` seconds. Each Simulation owns its own
+  step count, so interleaved tests cannot alter its accumulated history. With multiple
+  simulations the singleton reflects the most recently stepped world. A day is 120
+  simulation seconds, with dayFraction in [0,1) and daylight in the first half.
+- Initial population is exactly 400 grass, 60 trees, 40 rabbits, 25 deer, 6 wolves,
+  and 8 foxes (539 total). Uniform rejection sampling uses a radius-300 disk centered
+  at (2048,2048), the injected Random, and each species' habitat. Spawn checks use
+  TerrainGenerator directly and never populate the render chunk LRU. Grass, trees,
+  rabbits and deer use grassland/forest; wolves also permit tundra and foxes desert.
+  There are bounded retries with an explicit error if suitable terrain is absent.
+- EntityRenderer draws size-scaled colored squares through ShapeRenderer, skipping
+  dead entities and those outside the camera frustum. Entities draw after terrain,
+  before minimap/UI. Debug text shows all species counts and current speed/pause.
+
+| Species | Speed (tiles/s) | Max age (s) | Max energy | Drain/growth per second | Size (tiles) | RGB |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Deer | 8 | 1800 | 120 | -0.04 | 1.8 | E8B780 |
+| Rabbit | 11 | 900 | 60 | -0.025 | 0.9 | F4ECE1 |
+| Wolf | 9 | 2200 | 150 | -0.05 | 1.7 | B7C7DC |
+| Fox | 10 | 1500 | 90 | -0.035 | 1.2 | F77838 |
+| Grass | stationary | 1200 | 30 | +0.12 | 0.65 | BDFF66 |
+| Tree | stationary | 7200 | 250 | +0.06 | 3 | 153D26 |
+
+### Milestone 5 test classes
+
+| Class | OOP concept | Pattern |
+| --- | --- | --- |
+| `entity.EntityHierarchyTest` | Tests all six concrete species, all abstract ancestors, energy/age guards, movement and Edible/Reproducible contracts | Template Method verification |
+| `entity.EntityHierarchyTest.TestThing` | Concrete lifecycle and reproduction test fixture | Template Method specialization |
+| `sim.EntityFactoryTest` | Tests each SpeciesType mapping, stats and unique IDs | Factory verification |
+| `sim.WorldClockTest` | Tests identity and day/night wrapping | Singleton verification |
+| `sim.SimulationTest` | Tests injected Random, habitats, exact counts, determinism, speed/pause, removal, and fixed steps | Accumulator verification |
+| `sim.SimulationTest.CountingThing` | Polymorphic update counting fixture | Template Method specialization |
+| `ui.SimulationControlsTest` | Tests key routing, speed limits and pause | — |

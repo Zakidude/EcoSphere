@@ -7,6 +7,10 @@ import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.ecosphere.gen.TerrainGenerator;
 import com.ecosphere.ui.DebugOverlay;
+import com.ecosphere.ui.SimulationControls;
+import com.ecosphere.sim.Simulation;
+import com.ecosphere.view.EntityRenderer;
+import java.util.Random;
 import com.ecosphere.view.CameraController;
 import com.ecosphere.view.MapRenderer;
 import com.ecosphere.view.Minimap;
@@ -22,6 +26,8 @@ public final class EcoSphereApplication extends ApplicationAdapter {
     private MapRenderer renderer;
     private DebugOverlay overlay;
     private Minimap minimap;
+    private Simulation simulation;
+    private EntityRenderer entityRenderer;
 
     public EcoSphereApplication(long seed) {
         this.seed = seed;
@@ -31,23 +37,28 @@ public final class EcoSphereApplication extends ApplicationAdapter {
     public void create() {
         TerrainGenerator terrain = new TerrainGenerator(seed);
         chunks = new ChunkManager(terrain);
+        simulation = new Simulation(terrain, chunks, new Random(seed));
+        simulation.populate();
+        entityRenderer = new EntityRenderer();
         controls = new CameraController(camera, WORLD_SIZE, chunks.maxChunks());
         controls.resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         renderer = new MapRenderer(chunks, WORLD_SIZE);
         overlay = new DebugOverlay();
         minimap = new Minimap(terrain, WORLD_SIZE, controls);
         minimap.resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-        Gdx.input.setInputProcessor(new InputMultiplexer(minimap, controls));
+        Gdx.input.setInputProcessor(new InputMultiplexer(minimap, new SimulationControls(simulation), controls));
     }
 
     @Override
     public void render() {
         controls.update(Gdx.graphics.getDeltaTime());
+        simulation.advance(Gdx.graphics.getDeltaTime());
         ScreenUtils.clear(0.02f, 0.12f, 0.06f, 1f);
         renderer.render(camera);
+        entityRenderer.render(camera, simulation.entities());
         minimap.render(camera);
         overlay.render(seed, camera.position.x, camera.position.y, chunks.loadedChunkCount(),
-                renderer.visibleChunkCount(), renderer.drawnChunkCount());
+                renderer.visibleChunkCount(), renderer.drawnChunkCount(), simulation);
         Gdx.graphics.setTitle("EcoSphere | FPS: " + Gdx.graphics.getFramesPerSecond());
     }
 
@@ -63,6 +74,7 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         minimap.dispose();
         overlay.dispose();
         renderer.dispose();
+        entityRenderer.dispose();
         chunks.clear();
     }
 }

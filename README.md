@@ -1,7 +1,7 @@
 # EcoSphere
 
-Milestones 1–4: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
-smooth camera controls, and a minimap.
+Milestones 1–5: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
+smooth camera controls, a minimap, and a basic entity simulation.
 
 Requires a JDK 21 installation and a desktop with OpenGL support. The Gradle wrapper
 fetches Gradle and dependencies on the first build.
@@ -55,4 +55,13 @@ Omit `--args` to use seed 42. Any signed 64-bit seed is accepted. The output is
 `build/terrain-preview.png` in the project root, sampling world coordinates
 x=0..1023, y=0..1023. The JUnit coverage test samples a larger 2000x2000 area.
 
-Simulation, entities, and additional UI are left for later milestones.
+The simulation starts with 539 entities placed in suitable habitats near the map
+center: 400 grass, 60 trees, 40 rabbits, 25 deer, 6 wolves, and 8 foxes. Colored
+squares indicate species and size. Animals age and spend energy; plants grow
+energy. Animals remain stationary until behaviors are added.
+
+SPACE pauses/resumes the simulation; [ and ] halve/double speed (0.125x–64x).
+The debug overlay shows counts and speed. The simulation runs at 20 fixed steps
+per simulated second, independent of rendering. Camera controls still work paused.
+
+Behaviors, reproduction, a spatial grid, and additional UI remain for later milestones.
