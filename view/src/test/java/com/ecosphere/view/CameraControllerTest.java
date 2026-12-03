@@ -164,4 +164,13 @@ class CameraControllerTest {
         assertThrows(IllegalArgumentException.class, () -> new CameraSettings(1, 1, -1));
         assertThrows(IllegalArgumentException.class, () -> controls.update(Float.NaN));
     }
+    @Test
+    void followPreservesSmoothZoomTargetAndClampsToWorld() {
+        controls.scrolled(0,-2);controls.update(.02f);float before=camera.zoom;
+        controls.follow(3000,3000);controls.update(.1f);
+        assertTrue(camera.zoom<before);
+        controls.follow(-100,-100);
+        assertTrue(camera.position.x-camera.viewportWidth*camera.zoom/2>=0);
+        assertTrue(camera.position.y-camera.viewportHeight*camera.zoom/2>=0);
+    }
 }

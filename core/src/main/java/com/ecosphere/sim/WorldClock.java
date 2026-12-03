@@ -8,6 +8,7 @@ public final class WorldClock {
     private WorldClock() { }
     public static WorldClock getInstance() { return INSTANCE; }
     public double time() { return time; }
+    public long dayCount() { return (long) Math.floor(time / DAY_SECONDS) + 1; }
     public double dayFraction() { return (time % DAY_SECONDS) / DAY_SECONDS; }
     public boolean isDay() { return dayFraction() < 0.5; }
     void setTime(double time) {

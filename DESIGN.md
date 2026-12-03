@@ -16,7 +16,7 @@
 | `view.ChunkTextureCache` | Encapsulation of GPU resources; composition with chunk ownership | Cache; Observer |
 | `view.MapRenderer` | Composition of streaming, camera culling, and texture drawing | — |
 | `view.CameraController` | InputAdapter inheritance; encapsulation of pan, zoom, and bounds | — |
-| `ui.DebugOverlay` | Encapsulation of screen-space text and GPU resource ownership | — |
+| `ui.GameUi` | Composition of Scene2D panels, input capture, and hotkey routing | — |
 | `desktop.EcoSphereApplication` | Lifecycle polymorphism and module composition | — |
 | `desktop.DesktopLauncher` | Encapsulation of LWJGL3 startup configuration | — |
 | `world.MinimapProjection` | Encapsulation of pure coordinate conversion and edge clamping | — |
@@ -68,10 +68,34 @@
 | `view.EntityAnimationModel.Frame` | Immutable draw snapshot for living entities and corpses | Value Object |
 | `view.EntityAnimationModel.Track` | Private per-entity animation/facing memory | — |
 | `view.EntityAnimationModel.Corpse` | Private frozen death pose and view-time lifetime | — |
+| `ui.GeneratedSkin` | Encapsulation of generated styles and resource ownership | — |
+| `ui.WorldInteractionController` | Encapsulation of map selection, follow, and tool commands | Command routing |
+| `ui.WorldInteractionController.Tool` | Closed map-tool mode vocabulary | — |
+| `ui.InspectorPanel` | Read-only entity projection and follow controls | — |
+| `ui.ControlPanel` | Composition of simulation controls and tool selection | — |
+| `ui.StatsPanel` | Read-only population and clock projection | Observer data consumer |
+| `ui.PopulationGraphModel` | Cached immutable history projection with event invalidation | Observer |
+| `ui.PopulationGraphModel.Data` | Immutable bounded chart data | Value Object |
+| `ui.PopulationGraph` | Scene2D composition of legend and custom chart geometry | Observer composition |
+| `ui.PopulationGraph.Plot` | Encapsulation of line rendering within a Scene2D batch | — |
+| `view.VisualSettings` | Encapsulation of quality, terrain, water, prop, shadow and lighting tunables | — |
+| `view.VisualSettings.Quality` | Closed High/Low presentation modes | — |
+| `view.TerrainPainter` | Encapsulation of CPU-only continuous terrain reconstruction and detail | Worker/render-thread separation |
+| `view.TerrainPainter.Raster` | Exclusive completed pixel-data handoff to the GPU owner | — |
+| `view.TerrainPainter.Node` | Private sampled palette and variation data | — |
+| `view.DecorationGenerator` | Seeded view-only prop generation without simulation identities | — |
+| `view.DecorationGenerator.Kind` | Closed biome decoration vocabulary | — |
+| `view.DecorationGenerator.Decoration` | Immutable prop placement | Value Object |
+| `view.DecorationLayer` | Composition of culling, generated prop sprites and sun shadows | — |
+| `view.DayNightLighting` | Read-only projection of WorldClock phase into presentation lighting | — |
+| `view.DayNightLighting.Light` | Immutable world, creature and sun parameters | Value Object |
+| `view.ChunkTextureCache.Entry` | Encapsulation of resident texture and replacement worker lifetime | Observer resource ownership |
+| `view.AnimatedEntityRenderer.DepthItem` | Shared depth-sorted creature/decoration drawing callback | Command |
 
-Milestone 7.5 adds animated creature rendering and presentation effects on top of
-the existing population cycle. No core files, simulation rules, or biological settings
-change in this milestone. Core uses only the Java standard library. Production classes above use
+Milestone 9A adds smooth, detailed terrain, water effects, deterministic view props,
+and day/night lighting. Core source, tests and build files are unchanged from the
+start of Milestone 9A; no new getters are needed. Earlier UI API changes remain
+as documented in Milestone 8. Core uses only the Java standard library. Production classes above use
 the `com.ecosphere` prefix. Application lifecycle wiring moved from view to desktop
 so view never needs a dependency on UI.
 
@@ -88,10 +112,11 @@ so view never needs a dependency on UI.
   cache hits, and creates at most two new chunks. Missing terrain remains the dark
   green clear color briefly while the queue drains; there is no bulk generation in
   the render loop or background mutation.
-- `ChunkTextureCache` uploads a 32x32 texture once per resident chunk. Biome RGB
-  values become nearest-filtered pixels, flipped vertically to match world Y-up.
-  Eviction disposes the matching texture immediately. Shutdown removes the listener
-  and disposes all remaining textures, SpriteBatches, and UI resources.
+- `ChunkTextureCache` now paints terrain on a worker and uploads at most two ready
+  textures per frame. High uses 128x128 interior pixels per chunk (4x4 per tile),
+  Low uses 64x64, both with a one-pixel global-sample gutter and linear filtering.
+  Eviction cancels pending work and disposes the texture. Shutdown removes the
+  listener, interrupts the worker, and frees all remaining render resources.
 - `MapRenderer` requests only the clamped camera rectangle, checks the frustum,
   and draws only resident visible chunks. Debug text distinguishes the visible
   target count from currently drawn chunks while loading.
@@ -101,7 +126,7 @@ so view never needs a dependency on UI.
   preserves window aspect ratio. Camera bounds include the entire visible rectangle.
   On extreme window aspect ratios zoom is further capped so visible chunks fit the
   LRU and the viewport fits the world, avoiding cache thrashing or exposed borders.
-- Additional panels and population graphs remain for later milestones.
+- Inspector, controls, stats, help, and population graphs are implemented in Milestone 8.
 
 ## Smooth camera and minimap
 
@@ -351,7 +376,7 @@ minimap gesture capture through the actual InputMultiplexer.
 - Catch chance is Wolf 0.55 / Fox 0.45, using a per-animal seeded Random. Failure costs
   two energy and causes two seconds of RESTING. Multiple hunters cannot consume the
   same prey: each action rechecks alive. Failed catches do not harm the target.
-- DeathCause is set once: OLD_AGE, STARVATION, or EATEN. All death paths preserve the
+- DeathCause is set once: OLD_AGE, STARVATION, EATEN, or (for the UI removal tool) REMOVED. All death paths preserve the
   first cause; die() defaults to OLD_AGE for explicit/manual legacy calls. Dead entities
   cannot be revived. Simulation publishes one DIED event when removing each entity.
 - Reproducible.reproduce() requires a living, mature parent, sufficient energy, an
@@ -503,3 +528,173 @@ art replacement possible. The fallback utilities still supply shadows/icons/dots
 | --- | --- | --- |
 | `view.EntityAnimationModelTest` | Tests facing, interpolation, state changes, juveniles, unseen deaths, fade expiry and unsubscription | Observer; State presentation verification |
 | `view.SpriteSheetLoaderTest` | Tests complete generated state coverage, distinct art/poses, indexed partial atlas overrides, metadata timing, actual atlas/page loading and disposal | Resource ownership verification |
+
+## Scene2D interface (Milestone 8)
+
+- GeneratedSkin owns a one-pixel texture, libGDX's bundled default font, and simple
+  panel/button/list/energy-bar styles. No external UI artwork or skin JSON is needed.
+  GameUi owns Stage, Skin, panels, and graph resources; dispose unregisters the graph
+  Observer and frees GPU resources. The old immediate DebugOverlay is replaced by
+  Scene2D status and statistics; all existing simulation and rendering hotkeys remain.
+- InputMultiplexer ordering is exactly `GameUi, Minimap, CameraController,
+  WorldInteractionController`. GameUi routes unhandled keyboard shortcuts to existing
+  SimulationControls and AnimatedEntityRenderer handlers, so SPACE, brackets and T
+  still work. Its root is children-only: empty map space never becomes a UI hit.
+  Visible panel backgrounds capture all mouse buttons and wheel events. Touch focus
+  persists through dragging outside the panel, preventing camera/tool leakage. Modal
+  help captures outside clicks too. Camera keyboard polling pauses while modal help
+  or a focused Scene2D widget is active; follow and simulation remain live.
+- The inspector and controls dock left; stats dock top-right; the graph occupies the
+  lower center. The bottom-right 204x204 minimap footprint remains reserved even if
+  M hides it. Windows have a 960x640 minimum client size, allowing full layout at both
+  that size and the default 1280x720. No panel rectangle overlaps the minimap.
+- Left-click Select queries Simulation.findNearest through SpatialGrid, within a
+  small zoom-scaled radius. The selected entity gets a ground highlight drawn before
+  its sprite. InspectorPanel updates species/ID, animal state (plants: GROWING),
+  age/max age, energy text/bar, hunger, position, biome, and baby status live. Parent
+  and offspring lineage is not recorded by core, so the panel explicitly says not
+  tracked rather than inventing it. Esc or empty-ground selection clears selection
+  and follow; death/removal clears it automatically.
+- F or the Follow button locks the camera to the selected interpolated position.
+  CameraController.follow preserves the pending smooth zoom target and applies world
+  clamping, unlike the minimap's immediate moveTo. Selecting a new entity transfers
+  follow; switching to a map-edit tool turns it off. No entity or biological state is
+  changed by inspection/follow.
+- ControlPanel (TAB) provides pause/play, 0.5x/1x/2x/4x/8x speed buttons, a species
+  selector, and Select/Spawn/Remove modes. Select is default. Choosing a species
+  activates Spawn; clicking valid habitat creates an adult-sized age-zero entity.
+  The map cursor is green for a valid placement and red for invalid habitat, world
+  edges, or the hard cap. UI/minimap areas suppress that cursor. Remove uses the
+  same nearby lookup, updates counters/grid immediately (also while paused), and
+  records REMOVED rather than mislabeling the death as aging or starvation.
+- Simulation.canSpawn is a read-only preflight shared by preview and spawn.
+  Simulation.spawn(type,x,y) returns Optional.empty for invalid coordinates/habitat
+  or a full species cap; failed attempts consume neither IDs nor seeded randomness.
+  Successful spawns use the existing factory, insertion, reproduction binding,
+  spatial membership, and BORN notifications. Simulation.findNearest queries only
+  local spatial buckets and resolves distance ties by ID. Simulation.remove returns
+  false for absent/already-removed entities, publishes one DIED event before removing
+  the source, preserves an existing death cause if already dead, and removes spatial
+  membership immediately. View-side corpses therefore continue to work unchanged.
+  Read-only Simulation.time and WorldClock.dayCount support display without duplicating
+  clock constants. Natural tick behavior and default population balance are unchanged.
+- PopulationGraphModel is an Observer of simulation events. It invalidates cached
+  data for births/deaths even while paused, and also notices simulation-time changes
+  so the graph advances when there are no events. PopulationGraph draws the existing
+  PopulationTracker history plus a current-count endpoint, with six species-colored
+  legend entries, automatic Y scale, labeled axes, and at most the last 600 simulation
+  seconds (one extra boundary sample connects the left edge). Before 60 seconds the
+  X axis has a one-minute minimum span. Colors of very dark species are brightened
+  for contrast while preserving hue. G toggles the chart.
+- Graph plotting is a custom Scene2D widget: it temporarily ends the stage batch,
+  draws lines through ShapeRenderer using stage coordinates, then restores the batch
+  before labels and following actors draw. StatsPanel shows sim seconds, one-based
+  day count, total entities, births including the initial population, all four death
+  causes, and each species count. H toggles modal help listing all keys and tool use.
+
+### Milestone 8 verification
+
+| Test class | OOP concept | Pattern |
+| --- | --- | --- |
+| `sim.SimulationUiApiTest` | Tests valid/invalid spawn, caps, RNG/ID preservation, immediate removal/events, grid cleanup and stable nearest lookup | Factory; Observer; spatial query verification |
+| `ui.PopulationGraphModelTest` | Tests paused event invalidation, immutable snapshots, automatic scale, ten-minute window and unsubscription | Observer verification |
+
+Existing WorldClock and CameraController tests additionally check day count and
+follow preserving smooth zoom while clamping. A local hidden-window OpenGL smoke
+harness exercises actual Scene2D/Skin drawing, select/inspect/follow, pause/speed
+buttons, UI right-drag capture, spawn/remove, graph/help drawing, and panel/minimap
+clearance at 1280x720 and 960x640. The live interface also rendered at about 60 FPS.
+The existing 5000-animal wall-time regression is run without the interactive viewer
+open to avoid rendering contention; its original 50 ms bound is unchanged.
+
+## Terrain visuals and day/night (Milestone 9A)
+
+- This is presentation-only. Core was verified byte-for-byte against a source/test/
+  build-file hash manifest captured before work. Tile biomes, terrain generation,
+  habitats, entity state, population, WorldClock timing, and simulation behavior do
+  not change. Decorative trees/cacti/rocks/flowers/snow are never LivingThings,
+  grid entries, food, obstacles, selectable entities, or population counts.
+- TerrainPainter reconstructs a continuous view field from existing core Tile samples
+  using separable cubic B-spline weights over a 4x4 neighborhood. It evaluates that
+  field at quarter-tile pixel centers in High quality, blending palette colors and
+  stable color variation across biome boundaries. A two-tile sample halo and one
+  pixel texture gutter produce matching neighbor samples on both axes. The 128x128
+  interior is cropped from a 130x130 texture; linear filtering at either edge reads
+  the adjacent world's gutter pixels instead of stretching or wrapping edge texels.
+- Coordinate hashes mix X, Y and seed independently. Variation is reconstructed as a
+  smooth field rather than abrupt tile-wide blocks; local procedural marks add grass
+  blades/leaf flecks, sand speckle, snow sparkle, and rock/tundra shading. There are
+  no per-frame random colors or x+y diagonal stripe functions on grass/desert.
+- Ocean palette uses the sampled elevation to interpolate shallow turquoise and deep
+  blue. A blended ocean/beach weight creates a soft pale foam band. The terrain-only
+  shader adds a small continuous world-space shimmer to water-colored pixels, with
+  shared time/world coordinates across chunk boundaries. It does not animate land
+  detail. All textures retain opaque alpha for normal terrain coverage.
+- A single daemon ThreadPoolExecutor paints CPU arrays and prop lists. It has a
+  bounded 512-job queue, at most one pending job per resident chunk, and no GL calls.
+  Requests abandoned by the camera are canceled; queued canceled tasks are removed.
+  The existing core generation budget remains two chunks per frame. Render-thread
+  processing uploads at most two completed textures per frame, with Pixmaps disposed
+  immediately. Eviction cancels/disposes both worker and GPU state. Completed pixel
+  arrays are handed off exclusively and released after upload.
+- Quality switches retain each old texture until its replacement is ready; there are
+  no blank-cache resets. Stale-quality results cannot replace the current target.
+  F3 switches High (4 pixels/tile, full detail, shimmer, decorations) and Low (2
+  pixels/tile, reduced detail, no shimmer or props). Both keep blended borders,
+  linear filtering, bounded uploads, day/night color, and existing creature LOD.
+- DecorationGenerator uses globally owned 8x8-tile cells with seeded jitter and
+  biome-specific probabilities: forest trees, desert cacti, mountain rocks,
+  grassland flowers, tundra snow patches. Placement/order is deterministic and
+  independent of chunk generation order. Each cell belongs to one chunk, preventing
+  duplicate props at borders. Geometry is generated into one small texture page.
+- Decoration data travels with each completed raster and shares the chunk LRU lifetime.
+  DecorationLayer culls props by the camera and hides them above zoom 1.3 or in Low.
+  AnimatedEntityRenderer combines visible prop and entity commands in the same
+  descending-foot-Y sort, so lower entities/props draw in front. Corpses and entity
+  interpolation remain intact. Prop shadows use a radial-alpha oval rotated to the
+  current sun direction; strength and direction change smoothly with the day phase.
+- DayNightLighting reads WorldClock.dayFraction without advancing or changing it.
+  Smooth cyclic palette keys give warm dawn/dusk, daylight, and dark-blue night.
+  Terrain shader and prop/plant sprite colors use ambient light; animal sprites and
+  distant dots retain extra light (night red channel stays above 0.7), preserving
+  visibility. State icons, selection/cursor markers, UI and minimap remain readable.
+  N disables lighting using neutral daylight; F3 and N are forwarded through the
+  existing UI-first shortcut path and listed in H help.
+- VisualSettings centralizes resolution/gutters, queue/upload/generation budgets,
+  border blending, variation/detail strengths, water palette/depth/foam/shimmer,
+  prop density/jitter/size/LOD, shadow dimensions/intensity, lighting colors/key times,
+  and animal light retention. Changes never feed back into simulation settings.
+
+### Milestone 9A validation and FPS
+
+`./gradlew build` passes. New worker/presentation tests cover deterministic painting,
+neighbor gutter equality on both axes, intermediate border colors and bounded edge
+contrast, depth gradient, independent diagonal hashes, biome-correct prop placement,
+clock-cycle lighting, night visibility, hotkeys, linear filtering, asynchronous
+upload budgets, quality replacement, and eviction/shutdown disposal. Updated
+ChunkTextureCache tests validate the new texture format rather than the old flat
+nearest-filtered colors.
+
+| Test class | OOP concept | Pattern |
+| --- | --- | --- |
+| `view.TerrainVisualsTest` | Tests pure view reconstruction, deterministic props/detail, seam samples, settings and lighting | Composition; Value Object verification |
+| `view.ChunkTextureCacheTest` | Tests render-thread resource ownership, worker handoff, upload budget and quality transitions | Observer verification |
+
+A local hidden-window OpenGL run rendered the actual map shader, sprites/props,
+minimap, live simulation and Scene2D UI at 1280x720 with seed 42 and a 60 FPS cap.
+Each phase had at least three seconds to stream/warm up, then a two-second FPS
+sample. Results on this machine after the cubic blending refinement:
+
+| Quality | Camera zoom | Visible/drawn chunks | FPS | 95th percentile render + simulation work |
+| --- | ---: | ---: | ---: | ---: |
+| High | 1.0 (default) | 60/60 | 60.04 | 3.566 ms |
+| High | 2.0 (zoomed out) | 240/240 | 60.02 | 4.171 ms |
+| Low | 1.0 | 60/60 | 59.99 | 2.618 ms |
+| Low | 2.0 | 240/240 | 60.03 | 4.184 ms |
+
+These are capped, settled-view measurements, not an uncapped hardware guarantee.
+The first three phases had 539 entities; the final phase had 705 as the simulation
+continued normally. A separate clock-driven 90-second night preview (paused only
+for inspection) also rendered successfully with readable animals and 1550 entities.
+No GL errors occurred. Local render exports are `build/terrain-9a-zoom-1.png`,
+`build/terrain-9a-zoom-2.png`, and `build/terrain-9a-night.png`.

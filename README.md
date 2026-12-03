@@ -1,7 +1,7 @@
 # EcoSphere
 
-Milestones 1–7.5: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
-smooth camera controls, a minimap, a spatially indexed population cycle, and animated creatures.
+Milestones 1–9A: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
+smooth camera controls, a minimap, a spatially indexed population cycle, animated creatures, a Scene2D interface, and detailed terrain/day-night visuals.
 
 Requires a JDK 21 installation and a desktop with OpenGL support. The Gradle wrapper
 fetches Gradle and dependencies on the first build.
@@ -68,7 +68,8 @@ per simulated second, independent of rendering. Camera controls still work pause
 
 Eating, reproduction, death causes, species caps, and population events/history are
 implemented. The overlay shows births (including the initial population) and deaths
-by cause. Population graphs and additional UI remain for later milestones.
+by cause. The Scene2D UI includes inspection/follow, a live population graph, controls, stats,
+and guarded spawn/remove tools.
 The debug overlay also reports total entities and average simulation tick time.
 
 The seed-42 balance regression simulates ten minutes headlessly and prints counts
@@ -93,3 +94,34 @@ TexturePacker `creatures.atlas` and its referenced PNG pages in
 individually. Optional `duration: 180` metadata on index 0 sets milliseconds per
 frame; frame counts come from the atlas. Keep frames right-facing, untrimmed and
 unrotated, with consistent feet alignment. See DESIGN.md for the full contract.
+
+## Interface
+
+- Left-click an entity in Select mode to inspect it; Esc or empty ground deselects.
+- F toggles camera follow. Dead or removed selections clear automatically.
+- G toggles the species population graph (last ten simulation minutes).
+- TAB toggles controls: pause/play, speed presets, species selection, and map tools.
+- Choose a species to activate Spawn, then click the map. Green cursor means valid;
+  red means invalid habitat, world bounds, or population cap. Remove deletes the
+  nearest entity and records a manual removal. Select returns to inspection.
+- H opens complete hotkey help; stats show counts, births, deaths, sim time and day.
+
+The window has a minimum client size of 960x640 to keep panels clear of the minimap.
+All UI art and Skin styles are generated; no additional assets are required.
+
+## Terrain visuals and lighting
+
+High quality (default) paints blended terrain at 4x4 pixels per tile on a background
+worker, with stable biome detail, water depth/foam/shimmer, and view-only biome props.
+Props share the entity depth sort and cast soft shadows following the sun. They have
+no effect on habitats, population, collision, food, or selection.
+
+- **N** toggles smooth day/night lighting. Animals stay readable at night; UI and
+  minimap keep their normal colors.
+- **F3** switches High/Low. Low uses 2x2 pixels per tile, lighter detail, and skips
+  water shimmer and decorative props. Texture replacement is asynchronous.
+
+Measured at 1280x720, seed 42, High quality and the 60 FPS cap after streaming:
+**60.04 FPS at default zoom 1.0; 60.02 FPS at zoom 2.0**. Low also held about 60 FPS.
+See DESIGN.md for the methodology and render-time measurements. Core is unchanged
+from the start of Milestone 9A; all new visual settings live in view/VisualSettings.

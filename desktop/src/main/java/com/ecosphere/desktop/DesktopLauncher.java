@@ -15,6 +15,7 @@ public final class DesktopLauncher {
         Lwjgl3ApplicationConfiguration configuration = new Lwjgl3ApplicationConfiguration();
         configuration.setTitle("EcoSphere");
         configuration.setWindowedMode(1280, 720);
+        configuration.setWindowSizeLimits(960,640,-1,-1);
         configuration.useVsync(true);
         configuration.setForegroundFPS(60);
         new Lwjgl3Application(new EcoSphereApplication(42L), configuration);

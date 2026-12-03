@@ -103,6 +103,14 @@ public final class CameraController extends InputAdapter {
         clampAndUpdate();
     }
 
+    /** Tracks a selected entity while preserving the pending smooth zoom target. */
+    public void follow(float x, float y) {
+        camera.position.set(x, y, 0);
+        velocityX = 0;
+        velocityY = 0;
+        clampAndUpdate();
+    }
+
     @Override
     public boolean touchDown(int x, int y, int pointer, int button) {
         if (dragPointer >= 0 || (button != Input.Buttons.MIDDLE && button != Input.Buttons.RIGHT)) { return false; }

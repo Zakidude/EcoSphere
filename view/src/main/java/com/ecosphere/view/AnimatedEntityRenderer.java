@@ -13,6 +13,8 @@ import java.util.*;
 /** Demonstrates composition of atlas animation, Observer presentation state, and SpriteBatch drawing. */
 public final class AnimatedEntityRenderer extends InputAdapter implements Disposable {
     private static final float DOT_ZOOM=1.4f;
+    /** Encapsulates a depth-sorted draw command shared by creature and decoration presentations. */
+    private record DepthItem(double y,long id,Runnable draw) { }
     private final SpriteSheetLoader sprites=new SpriteSheetLoader();
     private final SpriteBatch batch=new SpriteBatch();
     private final Simulation simulation;
@@ -22,24 +24,26 @@ public final class AnimatedEntityRenderer extends InputAdapter implements Dispos
         this.simulation=simulation;
         model=new EntityAnimationModel(simulation,species->sprites.animation(species,AnimalState.DEAD).getAnimationDuration());
     }
-    public void render(OrthographicCamera camera,float realDelta) {
+    public void render(OrthographicCamera camera,float realDelta,DecorationLayer decorations,DayNightLighting.Light light) {
         float animationDelta=simulation.isPaused() ? 0 : (float)(realDelta*simulation.speed());
         var frames=model.frames(simulation.interpolationAlpha(),animationDelta,realDelta);
         frames.removeIf(frame->!camera.frustum.boundsInFrustum((float)frame.x(),(float)frame.y(),0,
                 (float)frame.size()*2.5f,(float)frame.size()*2.5f,0));
-        // World Y is up: higher feet draw first, so lower entities overlap them.
-        frames.sort(Comparator.comparingDouble(EntityAnimationModel.Frame::y).reversed().thenComparingLong(EntityAnimationModel.Frame::id));
+        var items=new ArrayList<DepthItem>();
+        for(var frame:frames)items.add(new DepthItem(frame.y(),frame.id(),()->draw(camera,frame,light)));
+        for(var prop:decorations.visible(camera))items.add(new DepthItem(prop.y(),-prop.id()-1,()->decorations.draw(batch,prop,light)));
+        items.sort(Comparator.comparingDouble(DepthItem::y).reversed().thenComparingLong(DepthItem::id));
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         try {
-            for(var frame:frames) { draw(camera,frame); }
+            for(var item:items) { item.draw().run(); }
         } finally { batch.setColor(1,1,1,1); batch.end(); }
     }
-    private void draw(OrthographicCamera camera,EntityAnimationModel.Frame frame) {
+    private void draw(OrthographicCamera camera,EntityAnimationModel.Frame frame,DayNightLighting.Light light) {
         float x=(float)frame.x(),y=(float)frame.y(),size=(float)frame.size();
         if(camera.zoom>=DOT_ZOOM) {
             int color=frame.color();
-            batch.setColor(((color>>16)&255)/255f,((color>>8)&255)/255f,(color&255)/255f,frame.opacity());
+            batch.setColor(((color>>16)&255)/255f*light.entityRed(),((color>>8)&255)/255f*light.entityGreen(),(color&255)/255f*light.entityBlue(),frame.opacity());
             float diameter=Math.max(size*.65f,2*camera.viewportHeight*camera.zoom/Gdx.graphics.getHeight());
             batch.draw(sprites.utility("dot"),x-diameter/2,y-diameter/2,diameter,diameter);
             return;
@@ -54,7 +58,7 @@ public final class AnimatedEntityRenderer extends InputAdapter implements Dispos
         float height=width*image.getRegionHeight()/image.getRegionWidth();
         float bob=frame.animal() && frame.moving() && frame.state()!=AnimalState.DEAD
                 ? (float)Math.abs(Math.sin(frame.time()*Math.PI/animation.getFrameDuration()))*size*.06f : 0;
-        batch.setColor(1,1,1,frame.opacity());
+        batch.setColor(frame.animal()?light.entityRed():light.red(),frame.animal()?light.entityGreen():light.green(),frame.animal()?light.entityBlue():light.blue(),frame.opacity());
         // Negative width mirrors this draw only; shared atlas regions are never flipped/mutated.
         batch.draw(image,frame.left() ? x+width/2 : x-width/2,y-height*.16f+bob,frame.left() ? -width : width,height);
         float iconAlpha=iconOpacity(camera.zoom);

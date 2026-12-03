@@ -28,6 +28,7 @@ class ChunkTextureCacheTest {
     private Graphics previousGraphics;
     private ChunkManager chunks;
     private ChunkTextureCache textures;
+    private VisualSettings settings;
 
     @BeforeEach
     void recordTextureOperations() {
@@ -57,7 +58,8 @@ class ChunkTextureCacheTest {
         TerrainGenerator terrain = new TerrainGenerator((x, y) -> 0, (x, y) -> y / 16.0 - 1,
                 (x, y) -> 0, (height, moisture, temperature) -> moisture < 0.5 ? Biome.DESERT : Biome.FOREST);
         chunks = new ChunkManager(terrain, 1);
-        textures = new ChunkTextureCache(chunks);
+        settings=new VisualSettings();
+        textures = new ChunkTextureCache(chunks,new TerrainPainter(terrain,42,settings),settings);
     }
 
     @AfterEach
@@ -71,48 +73,57 @@ class ChunkTextureCacheTest {
         }
     }
 
-    @Test
-    void uploadsBiomePixelsOnceWithNearestFilteringAndWorldYOrientation() {
-        Chunk chunk = chunks.getChunk(0, 0);
-        Texture texture = textures.textureFor(chunk);
-        assertSame(texture, textures.textureFor(chunk));
-        assertEquals(1, generated);
-        assertEquals(1, uploads.size());
-        assertEquals(32, texture.getWidth());
-        assertEquals(32, texture.getHeight());
-        assertEquals(Texture.TextureFilter.Nearest, texture.getMinFilter());
-        assertEquals(Texture.TextureFilter.Nearest, texture.getMagFilter());
-        byte[] pixels = uploads.getFirst();
-        assertEquals(32 * 32 * 4, pixels.length);
-        for (int y = 0; y < 32; y++) {
-            for (int x = 0; x < 32; x++) {
-                Biome biome = chunk.tileAt(x, y).biome();
-                int offset = ((31 - y) * 32 + x) * 4;
-                assertEquals(biome.red(), Byte.toUnsignedInt(pixels[offset]));
-                assertEquals(biome.green(), Byte.toUnsignedInt(pixels[offset + 1]));
-                assertEquals(biome.blue(), Byte.toUnsignedInt(pixels[offset + 2]));
-                assertEquals(255, Byte.toUnsignedInt(pixels[offset + 3]));
-            }
-        }
+    private com.badlogic.gdx.graphics.g2d.TextureRegion ready(Chunk chunk) throws Exception {
+        long deadline=System.nanoTime()+3_000_000_000L;
+        do {
+            var region=textures.textureFor(chunk);textures.uploadReady(2);region=textures.textureFor(chunk);
+            if(region.isPresent())return region.get();Thread.sleep(1);
+        } while(System.nanoTime()<deadline);
+        throw new AssertionError("Raster not ready");
     }
-
     @Test
-    void evictionClearAndShutdownDeleteEachOwnedTextureExactlyOnce() {
-        Texture first = textures.textureFor(chunks.getChunk(0, 0));
+    void uploadsFourPixelsPerTileWithGuttersLinearFilteringAndWorldYOrientation() throws Exception {
+        Chunk chunk=chunks.getChunk(0,0);
+        assertTrue(textures.textureFor(chunk).isEmpty());assertEquals(0,generated);
+        var region=ready(chunk);Texture texture=region.getTexture();
+        assertSame(region,textures.textureFor(chunk).orElseThrow());assertEquals(1,generated);
+        assertEquals(130,texture.getWidth());assertEquals(128,region.getRegionWidth());
+        assertEquals(Texture.TextureFilter.Linear,texture.getMinFilter());
+        byte[] pixels=uploads.getFirst();int width=130;
+        int top=(1*width+65)*4,bottom=(128*width+65)*4;
+        assertTrue(Byte.toUnsignedInt(pixels[top+1])>Byte.toUnsignedInt(pixels[top]));
+        assertTrue(Byte.toUnsignedInt(pixels[bottom])>Byte.toUnsignedInt(pixels[bottom+1]));
+        assertEquals(255,Byte.toUnsignedInt(pixels[top+3]));
+    }
+    @Test
+    void evictionClearAndShutdownDeleteEachOwnedTextureExactlyOnce() throws Exception {
+        Texture first = ready(chunks.getChunk(0, 0)).getTexture();
         int firstHandle = first.getTextureObjectHandle();
         Chunk secondChunk = chunks.getChunk(1, 0);
         assertEquals(List.of(firstHandle), deleted);
         assertEquals(0, first.getTextureObjectHandle());
-        Texture second = textures.textureFor(secondChunk);
+        Texture second = ready(secondChunk).getTexture();
         int secondHandle = second.getTextureObjectHandle();
         chunks.clear();
         assertEquals(List.of(firstHandle, secondHandle), deleted);
-        Texture third = textures.textureFor(chunks.getChunk(0, 0));
+        Texture third = ready(chunks.getChunk(0, 0)).getTexture();
         int thirdHandle = third.getTextureObjectHandle();
         textures.dispose();
         assertEquals(List.of(firstHandle, secondHandle, thirdHandle), deleted);
         chunks.clear(); // Listener was detached; no duplicate deletion on shutdown.
         textures.dispose();
         assertEquals(3, deleted.size());
+    }
+    @Test
+    void qualityReplacementKeepsOldTextureAndHonorsUploadBudget() throws Exception {
+        var chunk=chunks.getChunk(0,0);Texture old=ready(chunk).getTexture();
+        settings.keyDown(com.badlogic.gdx.Input.Keys.F3);
+        assertSame(old,textures.textureFor(chunk).orElseThrow().getTexture());
+        assertEquals(0,textures.uploadReady(0));
+        long deadline=System.nanoTime()+3_000_000_000L;
+        while(textures.textureFor(chunk).orElseThrow().getTexture()==old && System.nanoTime()<deadline) { textures.uploadReady(1);Thread.sleep(1); }
+        assertNotSame(old,textures.textureFor(chunk).orElseThrow().getTexture());
+        assertEquals(66,textures.textureFor(chunk).orElseThrow().getTexture().getWidth());
+        assertEquals(0,old.getTextureObjectHandle());
     }
 }

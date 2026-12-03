@@ -132,6 +132,9 @@ public final class Minimap extends InputAdapter implements Disposable {
                 && upY >= MARGIN - 2 && upY <= MARGIN + side + 2;
     }
 
+    /** Read-only screen-space hit test for UI cursor previews. */
+    public boolean hitTest(int x, int y) { return contains(x, y); }
+
     private void navigate(int x, int y) {
         controls.moveTo((float) projection.toTile(x - left, side),
                 (float) projection.toTile(screenHeight - y - MARGIN, side));

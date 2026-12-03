@@ -84,6 +84,41 @@ public final class Simulation {
                 eventTime,entity.id(),entity.species(),null,0));
     }
 
+    /** Read-only spawn validation shared by the UI preview and the spawn command. */
+    public boolean canSpawn(SpeciesType type, double x, double y) {
+        Objects.requireNonNull(type, "type");
+        if (!Double.isFinite(x) || !Double.isFinite(y) || x < 0 || y < 0 || x >= 4096 || y >= 4096) { return false; }
+        var config = com.ecosphere.species.SpeciesConfig.forType(type);
+        return tracker.counts().get(type) < config.hardCap()
+                && config.habitat().contains(terrain.tileAt((int) Math.floor(x), (int) Math.floor(y)).biome());
+    }
+
+    /** Creates an adult-sized entity only on suitable terrain and below its species cap. Invalid attempts consume no RNG. */
+    public java.util.Optional<LivingThing> spawn(SpeciesType type, double x, double y) {
+        if (!canSpawn(type, x, y)) { return java.util.Optional.empty(); }
+        LivingThing entity = factory.create(type, x, y);
+        addEntity(entity);
+        return java.util.Optional.of(entity);
+    }
+
+    /** Immediately removes an owned entity, notifying observers before it leaves the list, including while paused. */
+    public boolean remove(LivingThing entity) {
+        if (entity == null || !entities.contains(entity)) { return false; }
+        if (entity.isAlive()) { entity.die(com.ecosphere.entity.DeathCause.REMOVED); }
+        events.publish(new com.ecosphere.event.SimEvent(com.ecosphere.event.SimEvent.Type.DIED,
+                steps * STEP, entity.id(), entity.species(), entity.deathCause(), 0));
+        grid.remove(entity);
+        entities.remove(entity);
+        return true;
+    }
+
+    /** Uses spatial buckets and exact distance; equal-distance results prefer the lower entity ID. */
+    public java.util.Optional<LivingThing> findNearest(double x, double y, double radius) {
+        return grid.queryRadius(x, y, radius).stream().min(java.util.Comparator
+                .comparingDouble((LivingThing entity) -> Math.hypot(entity.x() - x, entity.y() - y))
+                .thenComparingLong(LivingThing::id));
+    }
+
     private LivingThing offspringNear(LivingThing parent) {
         var c=parent.config();
         if (tracker.counts().get(parent.species())>=c.hardCap()) { return null; }
@@ -150,6 +185,7 @@ public final class Simulation {
     public boolean isPaused() { return paused; }
     public double speed() { return speed; }
     public long stepCount() { return steps; }
+    public double time() { return steps * STEP; }
     public com.ecosphere.world.SpatialGrid spatialGrid() { return grid; }
     public double averageTickMillis() { return measuredTicks == 0 ? 0 : totalTickNanos / measuredTicks / 1_000_000; }
     public double interpolationAlpha() { return paused ? 1 : Math.clamp(accumulator / STEP, 0, 1); }

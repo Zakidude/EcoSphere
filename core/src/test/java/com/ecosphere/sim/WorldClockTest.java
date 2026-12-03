@@ -16,6 +16,7 @@ class WorldClockTest {
         assertFalse(clock.isDay());
         clock.setTime(150);
         assertEquals(150, clock.time());
+        assertEquals(2,clock.dayCount());
         assertEquals(0.25, clock.dayFraction());
         assertThrows(IllegalArgumentException.class, () -> clock.setTime(Double.NaN));
         assertThrows(IllegalArgumentException.class, () -> clock.setTime(-1));
