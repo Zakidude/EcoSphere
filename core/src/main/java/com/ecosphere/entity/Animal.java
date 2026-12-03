@@ -93,6 +93,19 @@ public abstract class Animal extends LivingThing implements Movable, Edible {
         events.publish(new com.ecosphere.event.SimEvent(com.ecosphere.event.SimEvent.Type.ATE,time,id(),species(),null,foodTarget.id()));
         foodTarget=null; state=AnimalState.EATING; actionRemaining=config().eatingDuration();
     }
+    @Override protected final com.ecosphere.sim.SaveData.AnimalData animalSnapshot() {
+        return new com.ecosphere.sim.SaveData.AnimalData(getState(),actionRemaining,
+                foodTarget!=null && foodTarget.isAlive() ? foodTarget.id() : 0,steering,
+                com.ecosphere.sim.RandomState.capture(actionRandom),behavior.snapshot());
+    }
+    @Override protected final void restoreAnimal(com.ecosphere.sim.SaveData.AnimalData data,java.util.Map<Long,LivingThing> entities) {
+        java.util.Objects.requireNonNull(data,"Missing animal state");nonnegative(data.actionRemaining());
+        if(data.state()==null || (data.state()==AnimalState.DEAD)==isAlive() || data.actionRemaining()>Math.max(config().eatingDuration(),config().restDuration()))throw new IllegalArgumentException("Invalid animal action");
+        setBehavior(BehaviorStrategy.restore(data.behavior()));steering=java.util.Objects.requireNonNull(data.steering());
+        actionRandom=com.ecosphere.sim.RandomState.restore(data.randomState());state=data.state();actionRemaining=data.actionRemaining();
+        foodTarget=entities.get(data.foodTargetId());
+        if(data.foodTargetId()!=0 && (foodTarget==null || !preyTypes().contains(foodTarget.species())))throw new IllegalArgumentException("Invalid food target");
+    }
     protected abstract BehaviorStrategy defaultBehavior(Random random);
     @Override
     public final void configureBehavior(Random random) { actionRandom=new Random(random.nextLong()); setBehavior(defaultBehavior(random)); }

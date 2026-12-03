@@ -20,6 +20,12 @@ public final class WeatherSystem {
     public WeatherSystem(Random random) { seed=Objects.requireNonNull(random).nextLong(); }
     /** Simulation synchronizes its singleton clock before calling this method. */
     public void update(WorldClock clock) { time=Objects.requireNonNull(clock).time(); }
+    private WeatherSystem(SaveData.WeatherData data) {
+        if(!Double.isFinite(data.time())||data.time()<0)throw new IllegalArgumentException("Invalid weather time");
+        seed=data.seed();time=data.time();forced=data.forced();
+    }
+    public SaveData.WeatherData snapshot() { return new SaveData.WeatherData(seed,time,forced); }
+    public static WeatherSystem restore(SaveData.WeatherData data) { return new WeatherSystem(data); }
     public void force(WeatherType type) { forced=type; }
     public java.util.Optional<WeatherType> forced() { return java.util.Optional.ofNullable(forced); }
     public WeatherType at(double x,double y,Biome biome) {

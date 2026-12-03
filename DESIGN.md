@@ -110,7 +110,7 @@
 Milestone 9A adds smooth, detailed terrain, water effects, deterministic view props,
 and day/night lighting. Core source, tests and build files are unchanged from the
 start of Milestone 9A; no new getters are needed. Earlier UI API changes remain
-as documented in Milestone 8. Core uses only the Java standard library. Production classes above use
+as documented in Milestone 8. Core has no libGDX dependency; Milestone 10A adds Gson at the persistence boundary. Production classes above use
 the `com.ecosphere` prefix. Application lifecycle wiring moved from view to desktop
 so view never needs a dependency on UI.
 
@@ -867,3 +867,118 @@ clicked all disaster buttons, placed fire/meteor through the world input chain,
 verified plague species and force/Auto choices, graph/stat rendering, UI gesture
 capture, and minimap clearance at 1280x720 and 960x640. Local harnesses/screenshots
 remain ignored build artifacts, not new product tools.
+
+## Save/load (Milestone 10A)
+
+SaveService is the Memento caretaker. Domain originators construct explicit immutable
+SaveData records through guarded snapshot/restore methods; Gson serializes those
+records rather than walking live entities, callbacks, terrain or GPU resources.
+Normal simulation rules and random consumption do not change. Core has no libGDX.
+
+| Class | OOP concept | Pattern |
+| --- | --- | --- |
+| `sim.SaveData` | Immutable full-world snapshot excluding terrain/callbacks | Memento |
+| `sim.SaveData.EntityData` | Identity, lifecycle, interpolation, weather and reproduction snapshot | Memento |
+| `sim.SaveData.AnimalData` | Action timers, steering, food target and RNG snapshot | Memento |
+| `sim.SaveData.BehaviorData` | Recursive immutable Strategy snapshot | Memento; Composite |
+| `sim.SaveData.WeatherData` | Seeded regional weather snapshot | Memento; State |
+| `sim.SaveData.DisasterData` | Active Command timer and location | Memento; Command |
+| `sim.SaveData.PopulationData` | Counters, sampling schedule and historical Observer data | Memento |
+| `sim.RandomState` | Encapsulated complete java.util.Random state | Memento adapter |
+| `sim.SaveService` | Strict JSON and atomic file replacement | Memento caretaker |
+| `sim.SaveService.SlotInfo` | Immutable slot metadata/error projection | Value Object |
+| `sim.SaveService.SaveException` | Checked persistence failure boundary | — |
+| `ui.WorldActions` | Application commands separate from Stage and core ownership | Command routing |
+| `ui.SaveLoadPanel` | Slot metadata, save/load actions and seeded new-world input | Memento UI caretaker |
+| `sim.SaveServiceTest` | Tests immutable snapshots, file errors and exact resumed replay | Memento verification |
+
+### Version 1 data and restoration
+
+- The root carries `version: 1`, an ISO-8601 UTC `savedAt` timestamp and terrain seed.
+  Terrain tiles, noise permutations, chunks, rasters, textures and minimap pixels are
+  regenerated. Custom injected terrain strategies cannot be reconstructed from a
+  seed alone and saving them fails clearly rather than changing terrain on load.
+- Tick count, sim/clock/event time, accumulator remainder, speed, pause, next factory
+  ID, all historical allocated IDs, and ordered entities are saved. Clock time comes
+  from that simulation's authoritative tick time. Day count/fraction derive from it.
+  Wall-clock profiling and caches reset; entity order and skipped factory IDs survive.
+- Entities retain species, ID, position, previous position for interpolation, age,
+  energy, raw baby flag, reproduction cooldown, alive/death cause and applied weather.
+  Species configuration is fixed by this game/format version. Parent/offspring lineage
+  remains untracked. Animal data adds state, eating/resting timer, steering, live food
+  target ID, catch RNG and its recursive behavior Memento. Dead food references are
+  canonicalized to no target; perception clears them next tick anyway.
+- LivingThing/Animal own their private state restoration. BehaviorStrategy exposes
+  a Memento contract: Flee/Hunt/SeekFood are stateless; Priority preserves child order;
+  Wander restores heading, turn, pause, decision timer and RNG without drawing a new
+  heading. Built-in runtime swaps survive. Custom strategies/lambdas without a Memento
+  fail saving clearly, preserving the old slot instead of silently changing behavior.
+- RandomState encodes only java.util.Random's standard serial form as Base64 JSON
+  strings, including the LCG and cached Gaussian. A strict object-input filter accepts
+  only standard Random with small byte/depth/reference limits. No arbitrary simulation
+  object graph is deserialized and no private JDK reflection/JVM opens flags are used.
+  Simulation, disaster, catch and wander streams restore exactly; EntityFactory reuses
+  the restored shared stream. Gaussian cache preservation is separately tested.
+- WeatherSystem restores its seed, time and optional forced state. Active Drought,
+  Blizzard and Wildfire restore original duration, elapsed time and location in order,
+  without start(), damage, RNG draws or duplicate notifications. Completed plague and
+  meteor effects reside in entities/counters/start history rather than active commands.
+  Unsavable custom commands report an error. TimedDisaster owns its lifecycle Memento.
+- PopulationTracker restores all counts/death causes, births, meals, full population
+  and disaster-start histories, sample interval and next deadline. Loading recreates
+  the spatial grid and reproduction callbacks without BORN events. IDs, entity order,
+  callbacks and random streams therefore produce identical future ticks and events.
+
+### Files and error boundary
+
+Gson 2.13.2 is a pinned Java-only core implementation dependency. Its record DTO
+support is used with strict JSON and unsafe construction disabled; see the
+[official Gson guide](https://github.com/google/gson/blob/main/UserGuide.md).
+Validation checks required fields/types/enums, complete counter maps, clocks, IDs,
+positions, cooldowns, action/disaster timers, RNG payloads and historical totals/order.
+Missing primitives cannot silently default to zero. Unknown versions report
+`Unsupported save version ... (supported: 1)`. Missing/corrupt/truncated files and
+filesystem errors become checked SaveException messages handled by the application.
+Files are bounded to 64 MiB, JSON nesting to 64 levels and schema nesting to 48.
+
+Saving captures immutable data between frames, validates its shape, writes a temporary
+UTF-8 sibling, then atomically replaces the slot. Ordinary replacement is used only
+when atomic moves are unsupported. Failure preserves the old slot and cleans up the
+temporary file. Loading reconstructs and validates in isolation before activating
+WorldClock or disposing the existing world. Failed loads retain world, clock and UI.
+
+### Controls and ownership
+
+- Files are `<user.home>/EcoSphere/saves/slot-1.json` through `slot-3.json`; the folder
+  is created on first save. F5/F9 always save/load slot 1, even with seed input focused.
+- Scroll in TAB Controls to Save / Load. Three selectable rows show local month/day,
+  hour/minute and sim seconds, or Empty/Invalid save. Buttons use the selected slot,
+  which survives loading. Metadata is refreshed after actions, not read each frame.
+- New World accepts any signed 64-bit seed. Random fills the field using UI-only
+  randomness; New World starts the default population/time/speed. Invalid input keeps
+  the current world. Success/error messages last six seconds; H lists the controls.
+- WorldActions queues desktop work to frame boundaries so Stage input dispatch never
+  disposes itself. Action-frame and next-frame deltas are excluded from catch-up;
+  file I/O time does not jump the simulation. Pause, speed and remainder are preserved.
+- Successful replacement disposes old UI/Observers, corpse tracks, particles, terrain
+  workers/textures and minimap resources, then binds the new world. Camera starts at
+  center; selection, corpse animation and cosmetic time reset. Visual quality and
+  lighting preferences stay. No presentation state feeds back into simulation.
+
+### Validation
+
+SaveServiceTest covers all species, pause/speed/remainder, weather, multiple active
+commands, population history, no terrain payload, slot metadata, unknown versions,
+missing fields/wrong types/enums, invalid RNG/lifecycle data, missing/truncated/non-JSON
+files, write failures, prior-file preservation and timed EATING/RESTING strategy swaps.
+The continuation test saves at tick 1000 with a remainder and active fire/drought,
+loads, advances 150 seconds, then compares plague, snow, spawning and natural-weather
+ticks. Full Mementos and every later event match exactly. Saving never consumes RNG.
+
+A hidden LWJGL3/OpenGL application check used isolated build-directory saves and
+clicked F5/F9, slot-3 Save/Load, seed input, Random and New World. It checked timestamps,
+keyboard focus, world/input/resource replacement and clear missing/corrupt/version/seed
+errors that preserve the running world. No GL errors occurred. The inspected export
+is `build/save-load-10a.png`; harnesses and test saves remain ignored build artifacts.
+The full Gradle build passes, including the unchanged 5000-animal 50 ms tick budget
+(latest full-run result: 42.219 ms/tick). No threshold was loosened.

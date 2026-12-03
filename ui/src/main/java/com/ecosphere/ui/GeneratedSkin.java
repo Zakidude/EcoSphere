@@ -28,6 +28,9 @@ public final class GeneratedSkin {
         List.ListStyle list=new List.ListStyle(font,Color.WHITE,Color.WHITE,skin.getDrawable("accent"));list.background=skin.getDrawable("panel");skin.add("default",list);
         SelectBox.SelectBoxStyle select=new SelectBox.SelectBoxStyle(font,Color.WHITE,skin.getDrawable("input"),scroll,list);skin.add("default",select);
         Window.WindowStyle window=new Window.WindowStyle(font,Color.WHITE,skin.getDrawable("panel"));skin.add("default",window);
+        var cursor=skin.newDrawable("pixel",Color.WHITE);((com.badlogic.gdx.scenes.scene2d.utils.BaseDrawable)cursor).setMinWidth(1);
+        TextField.TextFieldStyle field=new TextField.TextFieldStyle(font,Color.WHITE,cursor,skin.getDrawable("input"),skin.getDrawable("input"));
+        skin.add("default",field);
         return skin;
     }
     public static void panel(Table panel,Skin skin,String title) {

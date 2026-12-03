@@ -1,7 +1,7 @@
 # EcoSphere
 
-Milestones 1–9B: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
-smooth camera controls, a minimap, a spatially indexed population cycle, animated creatures, a Scene2D interface, detailed terrain/day-night visuals, regional weather, and disaster controls.
+Milestones 1–10A: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
+smooth camera controls, a minimap, a spatially indexed population cycle, animated creatures, a Scene2D interface, detailed terrain/day-night visuals, regional weather, disaster controls, and deterministic save/load.
 
 Requires a JDK 21 installation and a desktop with OpenGL support. The Gradle wrapper
 fetches Gradle and dependencies on the first build.
@@ -161,6 +161,30 @@ The default-weather seed-42 ten-minute survival test passes for every species;
 DESIGN.md contains its full minute-by-minute table. At 1280x720, High quality and
 default zoom, local capped measurements were **58.82 FPS in heavy rain** and
 **59.96 FPS during wildfire** (60 FPS cap; details and p95 timings in DESIGN.md).
+
+## Save, load and new worlds (Milestone 10A)
+
+**F5** quick-saves slot 1; **F9** quick-loads slot 1. Saves are versioned JSON in
+`<your home directory>/EcoSphere/saves/slot-1.json` through `slot-3.json`.
+On Windows this is normally `C:\Users\<you>\EcoSphere\saves`. The folder is created
+on first save. Scroll inside **TAB Controls** to **Save / Load**: choose one of three
+slots, then click Save or Load. Rows show local save date/time and simulation seconds;
+missing/invalid slots are labeled. F5/F9 always use slot 1.
+
+Messages show success or errors. Missing, corrupt or unsupported-version files leave
+the current world running. A failed save preserves the previous file. Loading restores
+time, pause, speed, entities, exact behavior/action/cooldown state, weather, active
+disasters, counters/history and all simulation random streams. Terrain is regenerated
+from its seed. Camera, selection, corpse animation and cosmetic particles reset;
+visual quality/lighting preferences stay. Format version 1 supports built-in species
+and strategies. Parent/offspring lineage remains untracked. DESIGN.md documents the
+complete Memento and restoration invariants.
+
+Below the slots, **New World** accepts a signed 64-bit seed. **Random** fills a seed
+without affecting the running simulation; click New World to start it. Load and
+New World replace the current world. Invalid seeds display a message. H lists all
+controls, including F5/F9. Run persistence tests with
+`.\gradlew.bat :core:test --tests "*SaveServiceTest"`.
 
 Build and launch remain:
 

@@ -11,6 +11,7 @@ public interface Disaster {
     /** Demonstrates type-safe presentation metadata independent of command names. */
     enum Kind { DROUGHT, BLIZZARD, WILDFIRE, PLAGUE, METEOR }
     Kind kind();
+    default com.ecosphere.sim.SaveData.DisasterData snapshot() { throw new IllegalStateException("Custom disaster cannot be saved"); }
     void start();
     void update(double dt);
     boolean isFinished();

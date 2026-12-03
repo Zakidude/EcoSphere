@@ -10,6 +10,7 @@ public final class TerrainGenerator {
     private static final double ELEVATION_CONTRAST = 1.35;
     private static final double TEMPERATURE_BIAS = 0.10;
     private static final double ELEVATION_COOLING = 0.35;
+    private Long seed;
     private final NoiseGenerator elevation;
     private final NoiseGenerator moisture;
     private final NoiseGenerator temperature;
@@ -17,6 +18,7 @@ public final class TerrainGenerator {
 
     public TerrainGenerator(long seed) {
         this(seed, new WhittakerBiomeMapper());
+        this.seed=seed;
     }
 
     public TerrainGenerator(long seed, BiomeMapper mapper) {
@@ -44,6 +46,8 @@ public final class TerrainGenerator {
         return new Tile(height, wetness, heat, mapper.map(height, wetness, heat));
     }
 
+    /** Only the standard seed-based generator can be reconstructed without saving terrain strategies. */
+    public java.util.OptionalLong seed() { return seed==null ? java.util.OptionalLong.empty() : java.util.OptionalLong.of(seed); }
     private static double unit(double value) {
         return Math.clamp(value, 0.0, 1.0);
     }

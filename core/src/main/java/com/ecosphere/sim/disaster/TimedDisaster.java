@@ -34,5 +34,22 @@ public abstract class TimedDisaster implements Disaster {
     protected void onStart() { }
     protected void onUpdate(double dt) { }
     protected final double elapsed() { return elapsed; }
+    @Override public final com.ecosphere.sim.SaveData.DisasterData snapshot() {
+        if(!started||finished)throw new IllegalStateException("Only active disasters belong in a save");
+        return new com.ecosphere.sim.SaveData.DisasterData(kind(),duration,elapsed,x(),y());
+    }
+    /** Rebuilds a Command without start(), damage, RNG draws or duplicate Observer notifications. */
+    public static TimedDisaster restore(Simulation simulation,com.ecosphere.sim.SaveData.DisasterData data) {
+        if(!Double.isFinite(data.duration())||!Double.isFinite(data.elapsed())||data.duration()<=0
+                ||data.elapsed()<0||data.elapsed()+1e-9>=data.duration())throw new IllegalArgumentException("Invalid active disaster timer");
+        Wildfire.validatePosition(data.x(),data.y());
+        TimedDisaster result=switch(data.kind()) {
+            case DROUGHT -> new Drought(simulation,data.duration());
+            case BLIZZARD -> new Blizzard(simulation,data.duration());
+            case WILDFIRE -> new Wildfire(simulation,data.x(),data.y(),data.duration());
+            case PLAGUE, METEOR -> throw new IllegalArgumentException("Instant disaster cannot be active in a save");
+        };
+        result.elapsed=data.elapsed();result.started=true;return result;
+    }
     @Override public final boolean isFinished() { return finished; }
 }

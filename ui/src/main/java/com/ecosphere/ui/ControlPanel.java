@@ -16,7 +16,11 @@ public final class ControlPanel extends Table {
     private final Map<WorldInteractionController.Tool,TextButton> modes=new EnumMap<>(WorldInteractionController.Tool.class);
     private final Label message;
     private final Label weather;
+    private final SaveLoadPanel saves;
     public ControlPanel(Skin skin,Simulation simulation,WorldInteractionController tools) {
+        this(skin,simulation,tools,null);
+    }
+    public ControlPanel(Skin skin,Simulation simulation,WorldInteractionController tools,WorldActions actions) {
         this.simulation=simulation;this.tools=tools;GeneratedSkin.panel(this,skin,"CONTROLS [TAB]");
         Table content=new Table();content.top().left();
         pause=new TextButton("Pause [SPACE]",skin);content.add(pause).growX().height(30).row();on(pause,simulation::togglePause);
@@ -39,6 +43,7 @@ public final class ControlPanel extends Table {
         weather=new Label("",skin);weather.setWrap(true);content.add(weather).growX().height(38).row();
         content.add(new Label("Force weather (Auto = natural)",skin)).left().padTop(5).row();
         SelectBox<String> force=new SelectBox<>(skin);force.setItems("Auto","CLEAR","RAIN","SNOW","DROUGHT","STORM");
+        force.setSelected(simulation.forcedWeather().map(Enum::name).orElse("Auto"));
         force.addListener(new ChangeListener(){@Override public void changed(ChangeEvent event,Actor actor){simulation.forceWeather(force.getSelected().equals("Auto") ? null : WeatherType.valueOf(force.getSelected()));}});
         content.add(force).growX().height(30).row();
         content.add(new Label("DISASTERS",skin)).left().padTop(12).row();
@@ -58,6 +63,8 @@ public final class ControlPanel extends Table {
         content.add(plagueSpecies).growX().height(30).padTop(8).row();
         TextButton plague=new TextButton("Plague: selected species",skin);on(plague,()->simulation.triggerDisaster(new Plague(simulation,plagueSpecies.getSelected())));
         content.add(plague).growX().height(30).padTop(4).row();
+        saves=actions==null ? null : new SaveLoadPanel(skin,actions,Long.toString(simulation.seed()));
+        if(saves!=null)content.add(saves).growX().row();
         ScrollPane scroll=new ScrollPane(content,skin);scroll.setFadeScrollBars(false);scroll.setScrollingDisabled(true,false);
         add(scroll).grow();
     }
@@ -69,5 +76,6 @@ public final class ControlPanel extends Table {
         speeds.forEach((speed,button)->button.setChecked(simulation.speed()==speed));
         modes.forEach((mode,button)->button.setChecked(tools.tool()==mode));message.setText(tools.message());
         weather.setText("Here: "+simulation.weatherAt(x,y)+(simulation.forcedWeather().isPresent() ? " (forced)" : " (regional)"));
+        if(saves!=null)saves.refresh();
     }
 }

@@ -13,6 +13,13 @@ public final class WanderBehavior implements BehaviorStrategy {
         this.random = Objects.requireNonNull(random);
         heading = random.nextDouble() * Math.PI * 2;
     }
+    private WanderBehavior(com.ecosphere.sim.SaveData.BehaviorData data) {
+        random=com.ecosphere.sim.RandomState.restore(data.randomState());heading=data.heading();turn=data.turn();remaining=data.remaining();paused=data.paused();
+    }
+    public static WanderBehavior restore(com.ecosphere.sim.SaveData.BehaviorData data) { return new WanderBehavior(data); }
+    @Override public com.ecosphere.sim.SaveData.BehaviorData snapshot() {
+        return new com.ecosphere.sim.SaveData.BehaviorData("WANDER",heading,turn,remaining,paused,com.ecosphere.sim.RandomState.capture(random),java.util.List.of());
+    }
     @Override public Steering decide(Animal self, Perception perception, double dt) {
         if (!Double.isFinite(dt) || dt < 0) { throw new IllegalArgumentException("Invalid time"); }
         remaining -= dt;

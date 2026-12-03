@@ -2,6 +2,7 @@ package com.ecosphere.behavior;
 import com.ecosphere.entity.Animal;
 /** Demonstrates Strategy polymorphism for seeking the nearest edible plant when hungry. */
 public final class SeekFoodBehavior implements BehaviorStrategy {
+    @Override public com.ecosphere.sim.SaveData.BehaviorData snapshot() { return com.ecosphere.sim.SaveData.BehaviorData.simple("SEEK_FOOD"); }
     @Override public Steering decide(Animal self, Perception perception, double dt) {
         if (!self.isHungry() || perception.prey().isEmpty()) { return null; }
         var prey = perception.prey().getFirst();

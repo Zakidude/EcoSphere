@@ -2,6 +2,7 @@ package com.ecosphere.behavior;
 import com.ecosphere.entity.Animal;
 /** Demonstrates Strategy polymorphism for chasing without attacking or consuming prey. */
 public final class HuntBehavior implements BehaviorStrategy {
+    @Override public com.ecosphere.sim.SaveData.BehaviorData snapshot() { return com.ecosphere.sim.SaveData.BehaviorData.simple("HUNT"); }
     @Override public Steering decide(Animal self, Perception perception, double dt) {
         if (!self.isHungry() || perception.prey().isEmpty()) { return null; }
         var prey = perception.prey().getFirst();

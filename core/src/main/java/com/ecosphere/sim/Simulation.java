@@ -27,7 +27,7 @@ public final class Simulation {
     private final List<LivingThing> entities = new ArrayList<>();
     private final List<LivingThing> readOnlyEntities = Collections.unmodifiableList(entities);
     private final com.ecosphere.event.EventBus events = new com.ecosphere.event.EventBus();
-    private final PopulationTracker tracker = new PopulationTracker(10);
+    private final PopulationTracker tracker;
     private final java.util.Set<Long> usedIds = new java.util.HashSet<>();
     private double eventTime;
     private double accumulator;
@@ -47,10 +47,57 @@ public final class Simulation {
         weather = new WeatherSystem(new Random(random.nextLong()));
         disasterRandom = new Random(random.nextLong());
         factory = new EntityFactory(random);
+        tracker=new PopulationTracker(10);
         events.subscribe(tracker);
         WorldClock.getInstance().setTime(0);
     }
 
+    public Simulation(long seed) { this(new TerrainGenerator(seed),new Random(seed)); }
+    private Simulation(TerrainGenerator terrain,Random random) { this(terrain,new ChunkManager(terrain),random); }
+    /** Reactivates this world after a failed replacement attempt without advancing it. */
+    public void activateClock() { WorldClock.getInstance().setTime(time()); }
+    public long seed() { return terrain.seed().orElseThrow(()->new IllegalStateException("Saving requires standard seed-generated terrain")); }
+    /** Captures all causal state while keeping caches, callbacks and wall-clock profiling out of the Memento. */
+    public SaveData snapshot(String savedAt) {
+        return new SaveData(SaveData.currentVersion(),savedAt,seed(),steps,time(),time(),accumulator,speed,paused,eventTime,
+                RandomState.capture(random),RandomState.capture(disasterRandom),factory.nextId(),
+                usedIds.stream().sorted().toList(),entities.stream().map(LivingThing::snapshot).toList(),weather.snapshot(),
+                disasters.stream().map(com.ecosphere.sim.disaster.Disaster::snapshot).toList(),tracker.snapshot());
+    }
+    /** Restores in isolation; the active clock is changed only after every entity and invariant validates. */
+    public static Simulation restore(SaveData data) {
+        Simulation simulation=new Simulation(data);WorldClock.getInstance().setTime(data.clockTime());return simulation;
+    }
+    private Simulation(SaveData data) {
+        if(data.version()!=SaveData.currentVersion())throw new IllegalArgumentException("Unsupported save version: "+data.version());
+        java.time.Instant.parse(data.savedAt());
+        if(data.ticks()<0||!Double.isFinite(data.simTime())||data.simTime()!=data.ticks()*STEP||data.clockTime()!=data.simTime()
+                ||!Double.isFinite(data.accumulator())||data.accumulator()<0||data.accumulator()>=STEP
+                ||!Double.isFinite(data.eventTime())||data.eventTime()<0||data.eventTime()>data.simTime()
+                ||data.weather().time()!=data.simTime())throw new IllegalArgumentException("Invalid simulation clock or accumulator");
+        terrain=new TerrainGenerator(data.seed());chunks=new ChunkManager(terrain);
+        random=RandomState.restore(data.randomState());disasterRandom=RandomState.restore(data.disasterRandomState());
+        weather=WeatherSystem.restore(data.weather());factory=new EntityFactory(random);
+        tracker=PopulationTracker.restore(data.population(),data.simTime());events.subscribe(tracker);
+        for(long id:data.usedIds())if(id<=0||id>=data.nextEntityId()||!usedIds.add(id))throw new IllegalArgumentException("Invalid historical entity IDs");
+        factory.restoreNextId(data.nextEntityId());
+        Map<Long,LivingThing> byId=new java.util.HashMap<>();
+        EnumMap<SpeciesType,Long> counts=new EnumMap<>(SpeciesType.class);
+        for(var type:SpeciesType.values())counts.put(type,0L);
+        for(var entityData:data.entities()) {
+            LivingThing entity=EntityFactory.restoreIdentity(entityData);
+            if(!usedIds.contains(entity.id())||byId.put(entity.id(),entity)!=null)throw new IllegalArgumentException("Duplicate or unallocated entity ID");
+            counts.merge(entity.species(),1L,Long::sum);entities.add(entity);
+        }
+        if(!counts.equals(tracker.counts()))throw new IllegalArgumentException("Population counters do not match saved entities");
+        for(var type:SpeciesType.values())if(counts.get(type)>com.ecosphere.species.SpeciesConfig.forType(type).hardCap())throw new IllegalArgumentException("Population exceeds species cap");
+        for(int index=0;index<entities.size();index++) {
+            LivingThing entity=entities.get(index);entity.restore(data.entities().get(index),byId);
+            entity.configureReproduction(()->offspringNear(entity));grid.insert(entity);
+        }
+        for(var command:data.disasters())disasters.add(com.ecosphere.sim.disaster.TimedDisaster.restore(this,command));
+        steps=data.ticks();accumulator=data.accumulator();setSpeed(data.speed());paused=data.paused();eventTime=data.eventTime();
+    }
     /** Seeds one initial population, sampling terrain directly without filling the chunk cache. */
     public void populate() {
         if (!entities.isEmpty() || steps != 0) { throw new IllegalStateException("Population already initialized"); }

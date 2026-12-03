@@ -21,17 +21,27 @@ public final class GameUi extends InputAdapter implements Disposable {
     private final PopulationGraph graph;
     private final Window help;
     private final Label status;
+    private final WorldActions worldActions;
+    private final Table notice=new Table();
+    private final Label noticeText;
+    private float noticeSeconds;
     private final Set<Integer> captured=new HashSet<>();
     public GameUi(Simulation simulation,WorldInteractionController tools) { this(simulation,tools,new SimulationControls(simulation)); }
     public GameUi(Simulation simulation,WorldInteractionController tools,InputProcessor shortcuts) {
+        this(simulation,tools,shortcuts,null);
+    }
+    public GameUi(Simulation simulation,WorldInteractionController tools,InputProcessor shortcuts,WorldActions actions) {
+        worldActions=actions;
         this.shortcuts=shortcuts;
         this.simulation=simulation;this.tools=tools;stage.getRoot().setTouchable(Touchable.childrenOnly);
-        inspector=new InspectorPanel(skin,simulation,tools);controls=new ControlPanel(skin,simulation,tools);
+        inspector=new InspectorPanel(skin,simulation,tools);controls=new ControlPanel(skin,simulation,tools,actions);
         stats=new StatsPanel(skin,simulation);graph=new PopulationGraph(skin,simulation);graph.setVisible(false);
         status=new Label("",skin);status.setTouchable(Touchable.disabled);
         stage.addActor(inspector);stage.addActor(controls);stage.addActor(stats);stage.addActor(graph);stage.addActor(status);
+        noticeText=new Label("",skin);noticeText.setWrap(true);notice.setBackground(skin.getDrawable("panel"));notice.pad(8);notice.add(noticeText).grow();
+        notice.setTouchable(Touchable.disabled);notice.setVisible(false);stage.addActor(notice);
         help=new Window("KEYS & TOOLS [H]",skin);help.setMovable(false);help.setModal(true);help.pad(18);
-        Label text=new Label("WASD / arrows - smooth camera pan\nWheel - zoom toward cursor\nRight / middle drag - camera pan\nLeft click - select / active tool\nEsc - clear selection and follow\nF - toggle follow selected\nG - population graph\nTAB - controls panel\nH - this help window\nM - minimap\nT - icons and shadows\nN - day/night lighting\nF3 - terrain quality High / Low\nSPACE - pause / play\n[ / ] - halve / double speed\nMinimap click / drag - navigate\n\nSpawn: choose species, then click map.\nGreen cursor = valid; red = invalid.\nRemove uses the same nearby selection.\nDisasters: scroll Controls; click map for\nWildfire / Meteor. Force Auto restores weather.\nBirths include the starting population.",skin);
+        Label text=new Label("WASD / arrows - smooth camera pan\nWheel - zoom toward cursor\nRight / middle drag - camera pan\nLeft click - select / active tool\nEsc - clear selection and follow\nF - toggle follow selected\nG - population graph\nTAB - controls panel\nH - this help window\nM - minimap\nT - icons and shadows\nN - day/night lighting\nF3 - terrain quality High / Low\nF5 / F9 - quick save / load slot 1\nSPACE - pause / play\n[ / ] - halve / double speed\nMinimap click / drag - navigate\n\nSpawn: choose species, then click map.\nGreen cursor = valid; red = invalid.\nRemove uses the same nearby selection.\nDisasters: scroll Controls; click map for\nWildfire / Meteor. Force Auto restores weather.\nSave / Load and New World: scroll Controls.\nRandom fills a seed; New World starts it.\nBirths include the starting population.",skin);
         ScrollPane helpScroll=new ScrollPane(text,skin);helpScroll.setScrollingDisabled(true,false);help.add(helpScroll).grow().row();TextButton close=new TextButton("Close help [H]",skin);help.add(close).growX().height(30).padTop(12);
         close.addListener(new com.badlogic.gdx.scenes.scene2d.utils.ClickListener(){@Override public void clicked(InputEvent event,float x,float y){help.setVisible(false);}});
         help.setVisible(false);stage.addActor(help);
@@ -44,14 +54,17 @@ public final class GameUi extends InputAdapter implements Disposable {
         stats.setBounds(width-246,height-340,234,292);
         graph.setBounds(278,16,Math.min(600,width-538),228);
         status.setBounds(12,height-38,width-24,28);
+        notice.setBounds(278,height-108,width-538,60);
         help.setBounds((width-450)/2f,(height-560)/2f,450,560);
     }
     public void render(float dt,long seed,OrthographicCamera camera,int loaded,int visible) {
         inspector.refresh();controls.refresh(camera.position.x,camera.position.y);stats.refresh(camera.position.x,camera.position.y);
+        noticeSeconds=Math.max(0,noticeSeconds-dt);notice.setVisible(noticeSeconds>0);
         status.setText(String.format(Locale.ROOT,"EcoSphere  |  Seed %d  |  %.0f, %.0f  |  Chunks %d / %d visible  |  %.1fx%s  |  H help",seed,camera.position.x,camera.position.y,loaded,visible,simulation.speed(),simulation.isPaused()?" PAUSED":""));
         stage.act(Math.min(dt,.1f));stage.draw();
     }
     public boolean blocksCameraKeyboard() { return help.isVisible() || stage.getKeyboardFocus()!=null; }
+    public void showMessage(String message) { noticeText.setText(message);noticeSeconds=6;notice.setVisible(true); }
     public boolean blocksPointer(int x,int y) {
         Vector2 point=stage.screenToStageCoordinates(new Vector2(x,y));
         return stage.hit(point.x,point.y,true)!=null;
@@ -76,6 +89,8 @@ public final class GameUi extends InputAdapter implements Disposable {
     }
     @Override public boolean keyDown(int keycode) {
         switch(keycode) {
+            case Input.Keys.F5 -> { if(worldActions!=null)worldActions.save(1); }
+            case Input.Keys.F9 -> { if(worldActions!=null)worldActions.load(1); }
             case Input.Keys.ESCAPE -> { stage.keyDown(keycode);tools.clearSelection();help.setVisible(false); }
             case Input.Keys.F -> tools.setFollowing(!tools.following());
             case Input.Keys.G -> graph.setVisible(!graph.isVisible());

@@ -2,6 +2,7 @@ package com.ecosphere.behavior;
 import com.ecosphere.entity.Animal;
 /** Demonstrates Strategy polymorphism for fleeing the nearest threatening predator. */
 public final class FleeBehavior implements BehaviorStrategy {
+    @Override public com.ecosphere.sim.SaveData.BehaviorData snapshot() { return com.ecosphere.sim.SaveData.BehaviorData.simple("FLEE"); }
     @Override public Steering decide(Animal self, Perception perception, double dt) {
         if (perception.predators().isEmpty()) { return null; }
         self.transitionTo(com.ecosphere.entity.AnimalState.FLEEING);
