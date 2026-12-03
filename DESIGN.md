@@ -41,7 +41,7 @@
 | `sim.EntityFactory` | Encapsulated construction and world-local identity allocation | Factory |
 | `sim.Simulation` | Composition and injected Random; polymorphic entity updates | Fixed timestep accumulator |
 | `sim.WorldClock` | Encapsulated active-world time | Singleton |
-| `view.EntityRenderer` | Appearance polymorphism through LivingThing | — |
+| `view.AnimatedEntityRenderer` | Composition of sprite animation, depth, LOD and presentation state | Observer composition |
 | `ui.SimulationControls` | InputAdapter inheritance; simulation key encapsulation | — |
 | `world.SpatialGrid` | Encapsulation of incremental spatial membership and local query work | Spatial Hash |
 | `behavior.BehaviorStrategy` | Swappable decision abstraction | Strategy |
@@ -60,9 +60,18 @@
 | `event.EventBus` | Encapsulation of ordered subscription and notification | Observer |
 | `sim.PopulationTracker` | Event listener maintaining counts and immutable timed history | Observer |
 | `sim.PopulationTracker.Sample` | Immutable population history snapshot | Value Object |
+| `view.AnimationDefinition` | Immutable view-only state-to-animation definitions | Value Object |
+| `view.SpriteSheetLoader` | Encapsulation of atlas lookup, partial fallback and GPU ownership | Resource owner |
+| `view.PlaceholderSprites` | Encapsulation of procedural species art and a shared texture page | — |
+| `view.PlaceholderSprites.Icon` | Closed presentation icon vocabulary | — |
+| `view.EntityAnimationModel` | Encapsulation of facing, animation clocks and death snapshots without simulation mutation | Observer |
+| `view.EntityAnimationModel.Frame` | Immutable draw snapshot for living entities and corpses | Value Object |
+| `view.EntityAnimationModel.Track` | Private per-entity animation/facing memory | — |
+| `view.EntityAnimationModel.Corpse` | Private frozen death pose and view-time lifetime | — |
 
-Milestone 7 adds hunger, feeding, seeded hunting, reproduction, plant spreading,
-state/death tracking, and population events. No graph UI or unrelated controls are added. Core uses only the Java standard library. Production classes above use
+Milestone 7.5 adds animated creature rendering and presentation effects on top of
+the existing population cycle. No core files, simulation rules, or biological settings
+change in this milestone. Core uses only the Java standard library. Production classes above use
 the `com.ecosphere` prefix. Application lifecycle wiring moved from view to desktop
 so view never needs a dependency on UI.
 
@@ -225,9 +234,9 @@ minimap gesture capture through the actual InputMultiplexer.
   TerrainGenerator directly and never populate the render chunk LRU. Grass, trees,
   rabbits and deer use grassland/forest; wolves also permit tundra and foxes desert.
   There are bounded retries with an explicit error if suitable terrain is absent.
-- EntityRenderer draws size-scaled colored squares through ShapeRenderer, skipping
-  dead entities and those outside the camera frustum. Entities draw after terrain,
-  before minimap/UI. Debug text shows all species counts and current speed/pause.
+- AnimatedEntityRenderer replaces the previous ShapeRenderer entity path with
+  SpriteBatch sprites, preserving interpolated positions and drawing after terrain,
+  before minimap/UI. Details are in Milestone 7.5 below.
 
 | Species | Speed (tiles/s) | Max age (s) | Max energy | Drain/growth per second | Size (tiles) | RGB |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -294,7 +303,7 @@ minimap gesture capture through the actual InputMultiplexer.
   movement is blocked, it attempts each axis independently to slide. OCEAN and
   MOUNTAIN are forbidden for all land animals; other biome transitions are allowed.
   Natural blocked wandering turns as its heading changes, without teleportation.
-- EntityRenderer interpolates previous/current tick positions using the accumulator
+- AnimatedEntityRenderer interpolates previous/current tick positions using the accumulator
   fraction (one tick of render latency), and culls at the interpolated location.
   Paused rendering uses current positions. Debug overlay adds only total entity
   count and average tick duration. Timing includes grid synchronization, perception,
@@ -418,3 +427,79 @@ locality tests still pass. The 5000-animal benchmark remains below 50 ms/tick
 | `species.SpeciesConfigTest` | Tests per-species invariants and immutable collections | Value Object verification |
 | `sim.RegrowthTest` | Tests replacement spreading, habitat validation, density and hard caps | Factory; spatial query verification |
 | `sim.PopulationCycleTest` | Tests ten-minute survival and minute counts, same-seed event and population-history replay | Observer; deterministic simulation verification |
+
+## Animated presentation (Milestone 7.5)
+
+- Core source, tests, and build files remain byte-for-byte unchanged. No getters were
+  needed. The existing enum-based State pattern remains owned by Animal; view only
+  reads getState(), isHungry(), isBaby(), size(), position interpolation and species.
+  A single Animal presentation adapter reads animal-specific getters; simulation
+  dispatch and decisions are untouched.
+- AnimationDefinition maps WANDERING to walk (4 x 0.18 s), FLEEING/HUNTING to run
+  (4 x 0.10 s), EATING to eat (3 x 0.20 s), RESTING to idle (2 x 0.45 s), DEAD to
+  death (3 x 0.18 s). Death is non-looping and holds its final frame. Plants use
+  simple generated idle sprites and death poses through the same SpriteBatch.
+- SpriteSheetLoader checks internal `sprites/creatures.atlas`. Each species/motion
+  group can independently override fallback frames, so partial artwork is valid.
+  Actual atlas indices determine frame ordering/count. An optional integer `duration`
+  region field on frame index 0 overrides frame duration in milliseconds. Other
+  groups use procedural art. Supplied and fallback atlases are owned and disposed
+  by the loader; shared atlas UVs are never flipped or mutated during rendering.
+- PlaceholderSprites generates one 640x352 RGBA texture in memory, nearest-filtered.
+  Deer have an elongated body and antlers; rabbits have round bodies and long ears;
+  wolves have angular muzzles/tails; foxes have orange pointed bodies and bushy,
+  pale-tipped tails. Grass blades and tree canopies remain simple sprites. Walk/run
+  alternate legs and body bob; idle breathes; eating opens/closes a mouth; death
+  compresses into a lying pose. Five generated head icons, a round dot and a soft
+  radial-alpha oval shadow share that texture. No image files are required.
+- EntityAnimationModel keeps animation clocks and last horizontal facing per ID.
+  Direction comes from simulation tick displacement, not camera motion. State changes
+  reset the animation clock, while stationary entities retain facing. Live animations
+  follow simulation speed and freeze when paused. Baby size comes directly from the
+  already-implemented core growth getter, without duplicating maturity rules in view.
+- The model subscribes to DIED events before entities are removed. During notification
+  it captures the source's current position/size and last facing into a view-side
+  corpse, including entities never seen in a rendered frame. Corpses play the full
+  species death animation, hold its final frame, then fade over two real-time seconds.
+  They do not enter core lists, grids, food logic or population counts. Closing the
+  renderer unsubscribes the listener and clears its presentation memory.
+- The renderer culls at interpolated positions, sorts visible feet by descending Y
+  (stable ID ties), then draws shadow/body/icons together. Lower entities therefore
+  overlap higher entities. Movement has a small extra view-only bob. Left facing
+  uses a negative SpriteBatch draw width, preserving shared atlas data.
+- At camera zoom >=1.4, one tinted dot replaces each full sprite and its effects,
+  reducing draw/texture work. Near-view icons fade continuously from full opacity
+  at zoom <=0.55 to zero at >=1.1. HUNTING/FLEEING/EATING state icons can accompany
+  hungry/baby icons. All icons disappear on corpses. T toggles both shadows and
+  icons; it does not change simulation or atlas selection. Other controls are intact.
+
+### Replacing placeholders with an atlas
+
+Place `creatures.atlas` and its referenced PNG pages under
+`view/src/main/resources/sprites/`, then launch normally. No Java edits are needed;
+Gradle packages those resources. Runtime paths are classpath-relative `sprites/...`.
+Use right-facing frames with consistent canvas/feet alignment, untrimmed and
+unrotated, so the common ground pivot and mirrored drawing remain consistent.
+TexturePacker can export this layout with rotation/whitespace stripping disabled.
+Region names are lowercase `deer/walk`, `rabbit/run`, `wolf/eat`, `fox/idle`, etc.,
+and `species/death`; repeated region names use numeric indices 0..N-1. FLEEING and
+HUNTING both use `run`. Example region entries (following a standard page header):
+
+```text
+rabbit/walk
+  bounds: 0,0,40,32
+  index: 0
+  duration: 180
+rabbit/walk
+  bounds: 40,0,40,32
+  index: 1
+```
+
+Frame count comes from the atlas, and the first frame's optional duration overrides
+uniform timing. Missing groups continue to use placeholders, making incremental
+art replacement possible. The fallback utilities still supply shadows/icons/dots.
+
+| New test class | OOP concept | Pattern |
+| --- | --- | --- |
+| `view.EntityAnimationModelTest` | Tests facing, interpolation, state changes, juveniles, unseen deaths, fade expiry and unsubscription | Observer; State presentation verification |
+| `view.SpriteSheetLoaderTest` | Tests complete generated state coverage, distinct art/poses, indexed partial atlas overrides, metadata timing, actual atlas/page loading and disposal | Resource ownership verification |

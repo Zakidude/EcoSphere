@@ -1,7 +1,7 @@
 # EcoSphere
 
-Milestones 1–7: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
-smooth camera controls, a minimap, and a spatially indexed population cycle.
+Milestones 1–7.5: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
+smooth camera controls, a minimap, a spatially indexed population cycle, and animated creatures.
 
 Requires a JDK 21 installation and a desktop with OpenGL support. The Gradle wrapper
 fetches Gradle and dependencies on the first build.
@@ -56,8 +56,8 @@ Omit `--args` to use seed 42. Any signed 64-bit seed is accepted. The output is
 x=0..1023, y=0..1023. The JUnit coverage test samples a larger 2000x2000 area.
 
 The simulation starts with 539 entities placed in suitable habitats near the map
-center: 400 grass, 60 trees, 40 rabbits, 25 deer, 6 wolves, and 8 foxes. Colored
-squares indicate species and size. Animals age, spend energy, seek food when hungry, and reproduce when mature and
+center: 400 grass, 60 trees, 40 rabbits, 25 deer, 6 wolves, and 8 foxes. Generated animated sprites indicate species and size, with shadows, state icons,
+and baby growth. At distant zoom levels sprites become colored dots. Animals age, spend energy, seek food when hungry, and reproduce when mature and
 well-fed; plants grow energy and spread within density and population limits. Animals wander, herbivores flee predators, and hungry predators chase and attempt seeded catches. Babies grow into adult stats.
 Movement stays inside the world and avoids ocean and mountain tiles; plants stay still.
 Rendering interpolates simulation positions for smooth movement.
@@ -79,3 +79,17 @@ every minute. Run it alone with:
 ```
 
 See DESIGN.md for the verified population table and all SpeciesConfig settings.
+
+## Creature artwork and effects
+
+T toggles head icons and drop shadows. Creatures face their movement direction;
+state animations show walking, running, eating, resting, and death. Death poses
+are retained only in view and fade after playback, without delaying core removal.
+
+The game works entirely with generated placeholder artwork. To replace it, put a
+TexturePacker `creatures.atlas` and its referenced PNG pages in
+`view/src/main/resources/sprites/`. Name indexed regions `rabbit/walk`, `deer/run`,
+`wolf/eat`, `fox/idle`, etc. and `species/death`. Missing animations fall back
+individually. Optional `duration: 180` metadata on index 0 sets milliseconds per
+frame; frame counts come from the atlas. Keep frames right-facing, untrimmed and
+unrotated, with consistent feet alignment. See DESIGN.md for the full contract.

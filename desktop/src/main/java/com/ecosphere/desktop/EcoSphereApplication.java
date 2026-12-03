@@ -9,7 +9,7 @@ import com.ecosphere.gen.TerrainGenerator;
 import com.ecosphere.ui.DebugOverlay;
 import com.ecosphere.ui.SimulationControls;
 import com.ecosphere.sim.Simulation;
-import com.ecosphere.view.EntityRenderer;
+import com.ecosphere.view.AnimatedEntityRenderer;
 import java.util.Random;
 import com.ecosphere.view.CameraController;
 import com.ecosphere.view.MapRenderer;
@@ -27,7 +27,7 @@ public final class EcoSphereApplication extends ApplicationAdapter {
     private DebugOverlay overlay;
     private Minimap minimap;
     private Simulation simulation;
-    private EntityRenderer entityRenderer;
+    private AnimatedEntityRenderer entityRenderer;
 
     public EcoSphereApplication(long seed) {
         this.seed = seed;
@@ -39,14 +39,14 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         chunks = new ChunkManager(terrain);
         simulation = new Simulation(terrain, chunks, new Random(seed));
         simulation.populate();
-        entityRenderer = new EntityRenderer();
+        entityRenderer = new AnimatedEntityRenderer(simulation);
         controls = new CameraController(camera, WORLD_SIZE, chunks.maxChunks());
         controls.resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         renderer = new MapRenderer(chunks, WORLD_SIZE);
         overlay = new DebugOverlay();
         minimap = new Minimap(terrain, WORLD_SIZE, controls);
         minimap.resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-        Gdx.input.setInputProcessor(new InputMultiplexer(minimap, new SimulationControls(simulation), controls));
+        Gdx.input.setInputProcessor(new InputMultiplexer(minimap, new SimulationControls(simulation), entityRenderer, controls));
     }
 
     @Override
@@ -55,7 +55,7 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         simulation.advance(Gdx.graphics.getDeltaTime());
         ScreenUtils.clear(0.02f, 0.12f, 0.06f, 1f);
         renderer.render(camera);
-        entityRenderer.render(camera, simulation.entities(), simulation.interpolationAlpha());
+        entityRenderer.render(camera, Gdx.graphics.getDeltaTime());
         minimap.render(camera);
         overlay.render(seed, camera.position.x, camera.position.y, chunks.loadedChunkCount(),
                 renderer.visibleChunkCount(), renderer.drawnChunkCount(), simulation);

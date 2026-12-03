@@ -1,0 +1,82 @@
+package com.ecosphere.view;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.InputAdapter;
+import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.g2d.*;
+import com.badlogic.gdx.utils.Disposable;
+import com.ecosphere.entity.AnimalState;
+import com.ecosphere.sim.Simulation;
+import java.util.*;
+
+/** Demonstrates composition of atlas animation, Observer presentation state, and SpriteBatch drawing. */
+public final class AnimatedEntityRenderer extends InputAdapter implements Disposable {
+    private static final float DOT_ZOOM=1.4f;
+    private final SpriteSheetLoader sprites=new SpriteSheetLoader();
+    private final SpriteBatch batch=new SpriteBatch();
+    private final Simulation simulation;
+    private final EntityAnimationModel model;
+    private boolean effects=true;
+    public AnimatedEntityRenderer(Simulation simulation) {
+        this.simulation=simulation;
+        model=new EntityAnimationModel(simulation,species->sprites.animation(species,AnimalState.DEAD).getAnimationDuration());
+    }
+    public void render(OrthographicCamera camera,float realDelta) {
+        float animationDelta=simulation.isPaused() ? 0 : (float)(realDelta*simulation.speed());
+        var frames=model.frames(simulation.interpolationAlpha(),animationDelta,realDelta);
+        frames.removeIf(frame->!camera.frustum.boundsInFrustum((float)frame.x(),(float)frame.y(),0,
+                (float)frame.size()*2.5f,(float)frame.size()*2.5f,0));
+        // World Y is up: higher feet draw first, so lower entities overlap them.
+        frames.sort(Comparator.comparingDouble(EntityAnimationModel.Frame::y).reversed().thenComparingLong(EntityAnimationModel.Frame::id));
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        try {
+            for(var frame:frames) { draw(camera,frame); }
+        } finally { batch.setColor(1,1,1,1); batch.end(); }
+    }
+    private void draw(OrthographicCamera camera,EntityAnimationModel.Frame frame) {
+        float x=(float)frame.x(),y=(float)frame.y(),size=(float)frame.size();
+        if(camera.zoom>=DOT_ZOOM) {
+            int color=frame.color();
+            batch.setColor(((color>>16)&255)/255f,((color>>8)&255)/255f,(color&255)/255f,frame.opacity());
+            float diameter=Math.max(size*.65f,2*camera.viewportHeight*camera.zoom/Gdx.graphics.getHeight());
+            batch.draw(sprites.utility("dot"),x-diameter/2,y-diameter/2,diameter,diameter);
+            return;
+        }
+        if(effects) {
+            batch.setColor(1,1,1,frame.opacity());
+            batch.draw(sprites.utility("shadow"),x-size*.9f,y-size*.18f,size*1.8f,size*.55f);
+        }
+        var animation=sprites.animation(frame.species(),frame.state());
+        TextureRegion image=animation.getKeyFrame(frame.time());
+        float width=size*(frame.animal() ? 2f : 1.4f);
+        float height=width*image.getRegionHeight()/image.getRegionWidth();
+        float bob=frame.animal() && frame.moving() && frame.state()!=AnimalState.DEAD
+                ? (float)Math.abs(Math.sin(frame.time()*Math.PI/animation.getFrameDuration()))*size*.06f : 0;
+        batch.setColor(1,1,1,frame.opacity());
+        // Negative width mirrors this draw only; shared atlas regions are never flipped/mutated.
+        batch.draw(image,frame.left() ? x+width/2 : x-width/2,y-height*.16f+bob,frame.left() ? -width : width,height);
+        float iconAlpha=iconOpacity(camera.zoom);
+        if(effects && frame.animal() && frame.state()!=AnimalState.DEAD && iconAlpha>0) {
+            List<PlaceholderSprites.Icon> icons=new ArrayList<>(3);
+            if(frame.state()==AnimalState.HUNTING) { icons.add(PlaceholderSprites.Icon.HUNTING); }
+            if(frame.state()==AnimalState.FLEEING) { icons.add(PlaceholderSprites.Icon.FLEEING); }
+            if(frame.hungry()) { icons.add(PlaceholderSprites.Icon.HUNGRY); }
+            if(frame.state()==AnimalState.EATING) { icons.add(PlaceholderSprites.Icon.EATING); }
+            if(frame.baby()) { icons.add(PlaceholderSprites.Icon.BABY); }
+            float iconSize=Math.max(size*.7f,.55f);
+            batch.setColor(1,1,1,iconAlpha*frame.opacity());
+            for(int i=0;i<icons.size();i++) {
+                batch.draw(sprites.utility("icon/"+icons.get(i).name().toLowerCase(Locale.ROOT)),
+                        x+(i-icons.size()/2f)*iconSize,y+height*.85f+bob,iconSize,iconSize);
+            }
+        }
+    }
+    public static float iconOpacity(float zoom) { return Math.clamp((1.1f-zoom)/.55f,0,1); }
+    @Override public boolean keyDown(int keycode) {
+        if(keycode!=Input.Keys.T) { return false; }
+        effects=!effects; return true;
+    }
+    @Override public void dispose() { model.close(); batch.dispose(); sprites.dispose(); }
+}
