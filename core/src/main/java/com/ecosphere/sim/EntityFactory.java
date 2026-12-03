@@ -11,6 +11,10 @@ public final class EntityFactory {
     public EntityFactory() { this(new java.util.Random(0)); }
     public EntityFactory(java.util.Random random) { this.random = Objects.requireNonNull(random); }
 
+    public void reserveIdsThrough(long id) {
+        if (id==Long.MAX_VALUE) { throw new IllegalArgumentException("ID exhausted"); }
+        nextId=Math.max(nextId,id+1);
+    }
     public LivingThing create(SpeciesType type, double x, double y) {
         Objects.requireNonNull(type, "type");
         if (nextId == Long.MAX_VALUE) { throw new IllegalStateException("Entity IDs exhausted"); }

@@ -17,11 +17,12 @@ public final class WanderBehavior implements BehaviorStrategy {
         if (!Double.isFinite(dt) || dt < 0) { throw new IllegalArgumentException("Invalid time"); }
         remaining -= dt;
         if (remaining <= 0) {
-            remaining = 0.5 + random.nextDouble() * 2;
-            paused = random.nextDouble() < 0.12;
-            turn = (random.nextDouble() * 2 - 1) * 0.7;
+            remaining = self.config().wanderMinInterval() + random.nextDouble() * self.config().wanderIntervalRange();
+            paused = random.nextDouble() < self.config().pauseChance();
+            turn = (random.nextDouble() * 2 - 1) * self.config().turnRate();
         }
         heading += turn * dt;
-        return paused ? new Steering(0, 0, 0) : new Steering(Math.cos(heading), Math.sin(heading), 0.65);
+        self.transitionTo(paused ? com.ecosphere.entity.AnimalState.RESTING : com.ecosphere.entity.AnimalState.WANDERING);
+        return paused ? new Steering(0, 0, 0) : new Steering(Math.cos(heading), Math.sin(heading), self.config().wanderFactor());
     }
 }

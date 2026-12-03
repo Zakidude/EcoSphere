@@ -51,9 +51,18 @@
 | `behavior.FleeBehavior` | Polymorphic nearest-threat steering | Strategy |
 | `behavior.HuntBehavior` | Polymorphic nonlethal pursuit with contact stop | Strategy |
 | `behavior.PriorityBehavior` | Composition of ordered applicable behaviors | Composite; Strategy |
+| `entity.AnimalState` | Guarded animal lifecycle and timed action transitions | Enum-based State |
+| `entity.DeathCause` | Immutable cause vocabulary with first-cause retention | — |
+| `species.SpeciesConfig` | Immutable centralized species stats and lifecycle balance rules | Configuration Value Object |
+| `behavior.SeekFoodBehavior` | Hunger-gated plant seeking through the strategy interface | Strategy |
+| `event.SimEvent` | Immutable birth, death, and feeding notification | Observer event |
+| `event.SimEvent.Type` | Closed event type vocabulary | — |
+| `event.EventBus` | Encapsulation of ordered subscription and notification | Observer |
+| `sim.PopulationTracker` | Event listener maintaining counts and immutable timed history | Observer |
+| `sim.PopulationTracker.Sample` | Immutable population history snapshot | Value Object |
 
-Milestone 6 adds deterministic movement strategies, terrain-safe locomotion, and
-a spatial hash, without eating or reproduction. Core uses only the Java standard library. Production classes above use
+Milestone 7 adds hunger, feeding, seeded hunting, reproduction, plant spreading,
+state/death tracking, and population events. No graph UI or unrelated controls are added. Core uses only the Java standard library. Production classes above use
 the `com.ecosphere` prefix. Application lifecycle wiring moved from view to desktop
 so view never needs a dependency on UI.
 
@@ -83,7 +92,7 @@ so view never needs a dependency on UI.
   preserves window aspect ratio. Camera bounds include the entire visible rectangle.
   On extreme window aspect ratios zoom is further capped so visible chunks fit the
   LRU and the viewport fits the world, avoiding cache thrashing or exposed borders.
-- Eating, reproduction, and additional panels remain for later milestones.
+- Additional panels and population graphs remain for later milestones.
 
 ## Smooth camera and minimap
 
@@ -189,7 +198,8 @@ minimap gesture capture through the actual InputMultiplexer.
   zero energy, and expose hunger as a normalized energy deficit. Herbivore and
   Predator supply DietType polymorphically. Plants grow energy slowly from 30%
   capacity and implement Edible; eating kills them and removes their edible value.
-  Reproducible is a future-facing interface only: no reproduction or behaviors run.
+  Reproducible is now implemented by LivingThing with maturity, energy, cooldown,
+  and an injected offspring-creation callback (see Milestone 7).
 - Each species configures its stats and immutable habitat set in its constructor.
   No type inspection selects update behavior. Only the factory switches SpeciesType
   to select a constructor. IDs are positive, monotonic, unique within a factory/world;
@@ -221,12 +231,12 @@ minimap gesture capture through the actual InputMultiplexer.
 
 | Species | Speed (tiles/s) | Max age (s) | Max energy | Drain/growth per second | Size (tiles) | RGB |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Deer | 8 | 1800 | 120 | -0.04 | 1.8 | E8B780 |
-| Rabbit | 11 | 900 | 60 | -0.025 | 0.9 | F4ECE1 |
-| Wolf | 9 | 2200 | 150 | -0.05 | 1.7 | B7C7DC |
-| Fox | 10 | 1500 | 90 | -0.035 | 1.2 | F77838 |
-| Grass | stationary | 1200 | 30 | +0.12 | 0.65 | BDFF66 |
-| Tree | stationary | 7200 | 250 | +0.06 | 3 | 153D26 |
+| Deer | 8 | 1800 | 120 | -0.15 | 1.8 | E8B780 |
+| Rabbit | 11 | 900 | 60 | -0.12 | 0.9 | F4ECE1 |
+| Wolf | 9 | 2200 | 150 | -0.14 | 1.7 | B7C7DC |
+| Fox | 10 | 1500 | 90 | -0.12 | 1.2 | F77838 |
+| Grass | stationary | 1200 | 30 | +0.25 | 0.65 | BDFF66 |
+| Tree | stationary | 7200 | 250 | +0.1 | 3 | 153D26 |
 
 ### Milestone 5 test classes
 
@@ -254,14 +264,16 @@ minimap gesture capture through the actual InputMultiplexer.
   zero vector claims it and stops movement. Steering is immutable, finite, direction
   length at most one, with speedFactor in 0..2. PriorityBehavior uses the first
   applicable strategy, including a stop, without type inspection.
-- Herbivore config composes Flee > Wander; Predator config composes Hunt > Wander.
+- Herbivore config now composes Flee > hungry SeekFood > Wander; Predator config
+  composes hungry Hunt > Wander.
   The factory injects an independent seeded Random into each animal strategy.
   Simulation's factory uses its injected Random, so population and movement replay
   deterministically. Animal.setBehavior swaps strategies and clears pending steering.
   Direct species construction starts stationary until configured; plants ignore
   configuration and movement hooks and never acquire a strategy.
 - Vision radii are Deer 36, Rabbit 28, Wolf 48, Fox 40 tiles. Wolf preyTypes is
-  {Deer,Rabbit}; Fox preyTypes is {Rabbit}; other species have an empty prey set.
+  {Deer,Rabbit}; Fox preyTypes is {Rabbit}; herbivore preyTypes is {Grass}; plants
+  have an empty prey set.
   Perception derives threats from others' preyTypes, prey from self.preyTypes, and
   peers from SpeciesType. Lists are nearest-first with ID tie breaks, exclude self,
   and include only live neighbors within the querying animal's radius.
@@ -270,7 +282,8 @@ minimap gesture capture through the actual InputMultiplexer.
   speed factor 0.65. Flee uses nearest threat and factor 1.5, with a deterministic
   direction for coincident positions. Hunt uses nearest prey and factor at most
   1.15; it caps travel to stop at the combined half-size distance. It never kills,
-  consumes energy from prey, or invokes reproduction.
+  consumes energy from prey, or invokes reproduction within the strategy itself.
+  Milestone 7 resolves feeding/catching and reproduction in separate action phases.
 - Each tick snapshots previous positions and refreshes grid membership (also handling
   explicit external relocation), computes all steering against the unchanged tick
   state, runs lifecycle updates, applies movement, then updates/removes memberships.
@@ -305,3 +318,103 @@ minimap gesture capture through the actual InputMultiplexer.
 | `world.SpatialGridTest` | Tests membership, cell crossing, negative coordinates, removal and candidate locality | Spatial Hash verification |
 | `behavior.MovementBehaviorTest` | Tests all steering strategies, perception, priority stops, seeded wander, runtime swap, sliding, and interpolation | Strategy; Composite verification |
 | `sim.MovementSimulationTest` | Tests seeded replay, 1000-tick terrain safety, plant immobility, and 5000-animal timing | Spatial Hash; Strategy verification |
+
+## Population cycle (Milestone 7)
+
+- SpeciesConfig is the source of species appearance, speed, age, drain/growth,
+  habitats, vision and diet, maturity, birth thresholds/costs/cooldowns/chance,
+  nearby spawn/density limits, hard caps, hunger thresholds, catch odds, failed-hunt
+  cost, juvenile scaling, interaction durations, and wander/flee/hunt tuning. Concrete
+  species only select a config through inheritance; there are no stats type checks.
+  Tree overrides a protected plant-food hook, so it cannot be eaten or targeted.
+- AnimalState is an **enum-based State pattern**, not a hierarchy of State objects.
+  Animal privately owns the state and action timer. Strategies select guarded
+  WANDERING/FLEEING/HUNTING/RESTING states; actions own timed EATING and failed-hunt
+  RESTING. DEAD is derived from death and cannot be assigned while alive. Timed actions
+  reject behavior-state overrides and stop movement. getState() exposes state for a
+  future animator. Herbivore food-seeking uses HUNTING as the existing seek/chase state.
+- Hungry means energy <80% of current capacity. Herbivores flee threats before seeking
+  the nearest Grass. Predators hunt their configured prey only when hungry. After
+  movement, range and target liveness are rechecked. Edible is accessed polymorphically;
+  one successful bite transfers the target's edible energy, kills it with EATEN,
+  publishes ATE, and starts a 1.5-second eating interval. Grass yields its grown energy;
+  prey yields 60% of its current capacity. Trees provide no edible value.
+- Catch chance is Wolf 0.55 / Fox 0.45, using a per-animal seeded Random. Failure costs
+  two energy and causes two seconds of RESTING. Multiple hunters cannot consume the
+  same prey: each action rechecks alive. Failed catches do not harm the target.
+- DeathCause is set once: OLD_AGE, STARVATION, or EATEN. All death paths preserve the
+  first cause; die() defaults to OLD_AGE for explicit/manual legacy calls. Dead entities
+  cannot be revived. Simulation publishes one DIED event when removing each entity.
+- Reproducible.reproduce() requires a living, mature parent, sufficient energy, an
+  expired cooldown, and an injected offspring callback. Simulation bounds birth
+  attempts by habitat, world coordinates, same-species local density, and hard cap.
+  A successful offspring is initialized as a baby before BORN is published; only
+  successful births charge energy. Failed chance/location/cap attempts also start
+  a cooldown, preventing per-tick retries against a full area. Each eligible attempt
+  uses a seeded chance (animals 20%, grass 45%, tree 12%).
+- Offspring start at age zero with 50% size/speed/vision/capacity and energy at 55%
+  of that reduced capacity. These stats grow linearly to adult values by maturity;
+  drain scales with growth. Initial population members are adult-sized at age zero,
+  so they still must reach maturity age before reproducing. Offspring spawn within
+  four tiles for animals, twelve for grass, and twenty for trees. No mate requirement
+  or genetics is added in this milestone.
+- Grass grows energy and spreads from surviving plants. Eaten individuals stay dead;
+  nearby births repopulate their area. Grass has a local cap of 20 within 20 tiles;
+  trees have a cap of five within 30 tiles and rare seed drops. Animal density cap
+  is 12 within 16 tiles. Hard caps apply to manual insertions and births alike.
+- Tick ordering: snapshot/grid refresh, decisions, lifecycle/metabolism, movement,
+  feeding, death events/removal, births from a snapshot of surviving parents, then
+  clock/history. Newborns first update on the next tick. Event times use the current
+  step endpoint. Factory IDs reserve past manually inserted IDs and never reuse them.
+- EventBus delivers ordered synchronous notifications using a listener snapshot.
+  SimEvent contains type, simulation time, actor ID/species, death cause when DIED,
+  and target ID when ATE. Initial population insertion publishes BORN too: overlay
+  births include the initial 539. PopulationTracker subscribes first, maintains
+  current counts, cumulative births/meals/deaths by cause, and immutable samples
+  every ten simulation seconds, including time zero. It is ready for a later graph;
+  this milestone changes only overlay counters, not controls, panels, or rendering.
+
+| Species | Maturity (s) | Birth energy fraction | Cost | Cooldown (s) | Chance per eligible attempt | Hard cap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Deer | 60 | 0.75 | 25 | 150 | 0.20 | 2000 |
+| Rabbit | 30 | 0.75 | 12 | 100 | 0.20 | 2000 |
+| Wolf | 90 | 0.75 | 35 | 240 | 0.20 | 1500 |
+| Fox | 60 | 0.75 | 18 | 200 | 0.20 | 1500 |
+| Grass | 20 | 0.45 | 2 | 15 | 0.45 | 1400 |
+| Tree | 120 | 0.40 | 10 | 240 | 0.12 | 120 |
+
+### Seed 42: ten simulated minutes, default start and speed
+
+All six species were checked for extinction on every death event, not just minute
+boundaries. Population caps were checked at each sample. No species went extinct.
+The first high-fertility trial depleted grass; the settings above lower animal
+reproductive frequency and preserve the food supply without forced spawning.
+
+| Minute | Deer | Rabbit | Wolf | Fox | Grass | Tree |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 25 | 40 | 6 | 8 | 400 | 60 |
+| 1 | 25 | 43 | 6 | 8 | 1115 | 60 |
+| 2 | 31 | 41 | 6 | 10 | 1399 | 60 |
+| 3 | 33 | 44 | 6 | 10 | 1400 | 60 |
+| 4 | 34 | 46 | 6 | 10 | 1399 | 60 |
+| 5 | 34 | 45 | 6 | 10 | 1400 | 68 |
+| 6 | 35 | 47 | 6 | 10 | 1400 | 68 |
+| 7 | 36 | 47 | 6 | 10 | 1400 | 68 |
+| 8 | 36 | 46 | 6 | 11 | 1400 | 68 |
+| 9 | 37 | 47 | 6 | 10 | 1399 | 76 |
+| 10 | 37 | 48 | 8 | 10 | 1400 | 76 |
+
+The headless table is printed in
+`core/build/test-results/test/TEST-com.ecosphere.sim.PopulationCycleTest.xml`.
+Same-seed 600-second event sequences and ten-second population histories match
+exactly in a separate replay test. Existing 1000-tick movement safety and spatial
+locality tests still pass. The 5000-animal benchmark remains below 50 ms/tick
+(latest full-build measurement: 46.065 ms/tick on this machine).
+
+| New test class | OOP concept | Pattern |
+| --- | --- | --- |
+| `entity.PopulationActionsTest` | Tests energy transfer, all relevant states/death causes, diet guards, maturity/cost/cooldown, juveniles, and seeded catches | State; Strategy verification |
+| `event.EventBusTest` | Tests event records, ordered delivery/unsubscription, tracker counts, and immutable history snapshots | Observer verification |
+| `species.SpeciesConfigTest` | Tests per-species invariants and immutable collections | Value Object verification |
+| `sim.RegrowthTest` | Tests replacement spreading, habitat validation, density and hard caps | Factory; spatial query verification |
+| `sim.PopulationCycleTest` | Tests ten-minute survival and minute counts, same-seed event and population-history replay | Observer; deterministic simulation verification |

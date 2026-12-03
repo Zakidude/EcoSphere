@@ -4,10 +4,11 @@ import com.ecosphere.entity.Animal;
 public final class FleeBehavior implements BehaviorStrategy {
     @Override public Steering decide(Animal self, Perception perception, double dt) {
         if (perception.predators().isEmpty()) { return null; }
+        self.transitionTo(com.ecosphere.entity.AnimalState.FLEEING);
         var threat = perception.predators().getFirst();
         double dx = self.x() - threat.x(), dy = self.y() - threat.y();
         double distance = Math.hypot(dx, dy);
-        if (distance == 0) { return new Steering(self.id() < threat.id() ? -1 : 1, 0, 1.5); }
-        return new Steering(dx / distance, dy / distance, 1.5);
+        if (distance == 0) { return new Steering(self.id() < threat.id() ? -1 : 1, 0, self.config().fleeFactor()); }
+        return new Steering(dx / distance, dy / distance, self.config().fleeFactor());
     }
 }

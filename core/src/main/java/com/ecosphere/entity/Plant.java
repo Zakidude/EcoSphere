@@ -1,23 +1,17 @@
 package com.ecosphere.entity;
-
-import com.ecosphere.species.SpeciesType;
-import com.ecosphere.world.Biome;
-import java.util.Set;
-
-/** Demonstrates inheritance and Edible polymorphism with stationary, gradual energy growth. */
+import com.ecosphere.species.*;
+/** Demonstrates inheritance and Edible polymorphism with stationary energy growth and seed reproduction. */
 public abstract class Plant extends LivingThing implements Edible {
-    private final double growthRate;
-    protected Plant(long id, double x, double y, double maxAge, double maxEnergy, double growthRate,
-                    double size, int color, SpeciesType type, Set<Biome> habitat) {
-        super(id, x, y, maxAge, maxEnergy, maxEnergy * 0.3, size, color, type, habitat);
-        nonnegative(growthRate);
-        this.growthRate = growthRate;
+    protected Plant(long id,double x,double y,SpeciesType type) { this(id,x,y,type,SpeciesConfig.forType(type)); }
+    private Plant(long id,double x,double y,SpeciesType type,SpeciesConfig c) {
+        super(id,x,y,c.maxAge(),c.maxEnergy(),c.maxEnergy()*c.plantInitialEnergyFraction(),c.size(),c.color(),type,c.habitat());
     }
-    @Override
-    protected final void onUpdate(double dt) { gainEnergy(growthRate * dt); }
-    @Override
-    public final double energyValue() { return isAlive() ? energy() : 0; }
-    @Override
-    public final void beEaten() { die(); }
-    public final double growthRate() { return growthRate; }
+    @Override protected final void onUpdate(double dt) { gainEnergy(growthRate()*dt); }
+    @Override public final double energyValue() { return isAlive() && providesFood() ? energy() : 0; }
+    @Override public final void beEaten() { if(providesFood()) { die(DeathCause.EATEN); } }
+    @Override public final java.util.Optional<Edible> edible() {
+        return !providesFood() ? java.util.Optional.empty() : java.util.Optional.of(this);
+    }
+    protected boolean providesFood() { return true; }
+    public final double growthRate() { return config().growth(); }
 }

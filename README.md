@@ -1,7 +1,7 @@
 # EcoSphere
 
-Milestones 1–6: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
-smooth camera controls, a minimap, and a spatially indexed entity simulation.
+Milestones 1–7: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
+smooth camera controls, a minimap, and a spatially indexed population cycle.
 
 Requires a JDK 21 installation and a desktop with OpenGL support. The Gradle wrapper
 fetches Gradle and dependencies on the first build.
@@ -57,8 +57,8 @@ x=0..1023, y=0..1023. The JUnit coverage test samples a larger 2000x2000 area.
 
 The simulation starts with 539 entities placed in suitable habitats near the map
 center: 400 grass, 60 trees, 40 rabbits, 25 deer, 6 wolves, and 8 foxes. Colored
-squares indicate species and size. Animals age and spend energy; plants grow
-energy. Animals wander, herbivores flee predators, and predators chase prey without attacking.
+squares indicate species and size. Animals age, spend energy, seek food when hungry, and reproduce when mature and
+well-fed; plants grow energy and spread within density and population limits. Animals wander, herbivores flee predators, and hungry predators chase and attempt seeded catches. Babies grow into adult stats.
 Movement stays inside the world and avoids ocean and mountain tiles; plants stay still.
 Rendering interpolates simulation positions for smooth movement.
 
@@ -66,5 +66,16 @@ SPACE pauses/resumes the simulation; [ and ] halve/double speed (0.125x–64x).
 The debug overlay shows counts and speed. The simulation runs at 20 fixed steps
 per simulated second, independent of rendering. Camera controls still work paused.
 
-Eating, reproduction, and additional UI remain for later milestones.
+Eating, reproduction, death causes, species caps, and population events/history are
+implemented. The overlay shows births (including the initial population) and deaths
+by cause. Population graphs and additional UI remain for later milestones.
 The debug overlay also reports total entities and average simulation tick time.
+
+The seed-42 balance regression simulates ten minutes headlessly and prints counts
+every minute. Run it alone with:
+
+```powershell
+.\gradlew.bat :core:test --tests "*PopulationCycleTest" --rerun-tasks
+```
+
+See DESIGN.md for the verified population table and all SpeciesConfig settings.

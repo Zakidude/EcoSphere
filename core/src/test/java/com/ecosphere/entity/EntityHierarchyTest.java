@@ -85,6 +85,9 @@ class EntityHierarchyTest {
             plant.update(10);
             assertEquals(initial + 10 * plant.growthRate(), plant.energy(), 1e-9);
             Edible edible = plant;
+            if (plant.species()==SpeciesType.TREE) {
+                assertEquals(0,edible.energyValue()); edible.beEaten(); assertTrue(plant.isAlive()); continue;
+            }
             assertEquals(plant.energy(), edible.energyValue());
             edible.beEaten();
             edible.beEaten();
@@ -99,6 +102,7 @@ class EntityHierarchyTest {
         thing.update(3);
         assertEquals(2, thing.elapsed);
         assertFalse(thing.isAlive());
+        assertEquals(DeathCause.OLD_AGE,thing.deathCause());
         thing.update(1);
         assertEquals(2, thing.elapsed);
         Reproducible parent = new TestThing(2);

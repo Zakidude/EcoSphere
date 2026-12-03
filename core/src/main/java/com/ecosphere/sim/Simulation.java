@@ -26,6 +26,10 @@ public final class Simulation {
     private long measuredTicks;
     private final List<LivingThing> entities = new ArrayList<>();
     private final List<LivingThing> readOnlyEntities = Collections.unmodifiableList(entities);
+    private final com.ecosphere.event.EventBus events = new com.ecosphere.event.EventBus();
+    private final PopulationTracker tracker = new PopulationTracker(10);
+    private final java.util.Set<Long> usedIds = new java.util.HashSet<>();
+    private double eventTime;
     private double accumulator;
     private double speed = 1;
     private boolean paused;
@@ -36,18 +40,15 @@ public final class Simulation {
         this.chunks = Objects.requireNonNull(chunks);
         this.random = Objects.requireNonNull(random);
         factory = new EntityFactory(random);
+        events.subscribe(tracker);
         WorldClock.getInstance().setTime(0);
     }
 
     /** Seeds one initial population, sampling terrain directly without filling the chunk cache. */
     public void populate() {
         if (!entities.isEmpty() || steps != 0) { throw new IllegalStateException("Population already initialized"); }
-        spawn(SpeciesType.GRASS, 400);
-        spawn(SpeciesType.TREE, 60);
-        spawn(SpeciesType.RABBIT, 40);
-        spawn(SpeciesType.DEER, 25);
-        spawn(SpeciesType.WOLF, 6);
-        spawn(SpeciesType.FOX, 8);
+        for (SpeciesType type : SpeciesType.values()) { spawn(type, com.ecosphere.species.SpeciesConfig.forType(type).initialCount()); }
+        tracker.record(0);
     }
 
     private void spawn(SpeciesType type, int count) {
@@ -61,8 +62,7 @@ public final class Simulation {
             double y = CENTER + dy;
             if (candidate.habitat().contains(terrain.tileAt((int) x, (int) y).biome())) {
                 LivingThing entity = factory.create(type, x, y);
-                entities.add(entity);
-                grid.insert(entity);
+                addEntity(entity);
                 remaining--;
             }
         }
@@ -71,11 +71,36 @@ public final class Simulation {
 
     public void addEntity(LivingThing entity) {
         Objects.requireNonNull(entity);
-        if (entities.stream().anyMatch(existing -> existing.id() == entity.id())) {
-            throw new IllegalArgumentException("Duplicate entity ID");
+        if (usedIds.contains(entity.id())) { throw new IllegalArgumentException("Duplicate entity ID"); }
+        if (tracker.counts().get(entity.species()) >= entity.config().hardCap()) {
+            throw new IllegalStateException("Species population cap reached");
         }
+        usedIds.add(entity.id());
+        factory.reserveIdsThrough(entity.id());
+        entity.configureReproduction(() -> offspringNear(entity));
         entities.add(entity);
         grid.insert(entity);
+        events.publish(new com.ecosphere.event.SimEvent(com.ecosphere.event.SimEvent.Type.BORN,
+                eventTime,entity.id(),entity.species(),null,0));
+    }
+
+    private LivingThing offspringNear(LivingThing parent) {
+        var c=parent.config();
+        if (tracker.counts().get(parent.species())>=c.hardCap()) { return null; }
+        long neighbors=grid.queryRadius(parent.x(),parent.y(),c.densityRadius()).stream()
+                .filter(e->e.species()==parent.species()).count();
+        if (neighbors>=c.densityCap()) { return null; }
+        for(int attempt=0;attempt<c.spawnAttempts();attempt++) {
+            double angle=random.nextDouble()*Math.PI*2;
+            double distance=random.nextDouble()*c.spawnRadius();
+            double x=parent.x()+Math.cos(angle)*distance, y=parent.y()+Math.sin(angle)*distance;
+            if(x<0 || y<0 || x>=4096 || y>=4096 || !parent.habitat().contains(terrain.tileAt((int)x,(int)y).biome())) { continue; }
+            LivingThing child=factory.create(parent.species(),x,y);
+            child.initializeBaby();
+            addEntity(child);
+            return child;
+        }
+        return null;
     }
 
     /** Advances all accumulated time; pause preserves the fractional remainder. */
@@ -84,22 +109,36 @@ public final class Simulation {
             throw new IllegalArgumentException("Invalid elapsed time");
         }
         if (paused) { return; }
+        tracker.record(steps*STEP);
         accumulator += realSeconds * speed;
         while (accumulator + 1e-12 >= STEP) {
             long start = System.nanoTime();
+            eventTime=(steps+1)*STEP;
             for (LivingThing entity : entities) { entity.beginTick(); grid.update(entity); }
             for (LivingThing entity : entities) { entity.prepareMovement(grid, STEP); }
             for (LivingThing entity : entities) { entity.update(STEP); }
             for (LivingThing entity : entities) { entity.applyMovement(terrain, STEP); }
+            for (LivingThing entity : entities) { entity.resolveActions(grid,events,(steps+1)*STEP); }
             for (LivingThing entity : entities) {
+                if (!entity.isAlive()) {
+                    events.publish(new com.ecosphere.event.SimEvent(com.ecosphere.event.SimEvent.Type.DIED,
+                            (steps+1)*STEP,entity.id(),entity.species(),entity.deathCause(),0));
+                }
                 if (entity.isAlive()) { grid.update(entity); } else { grid.remove(entity); }
             }
             entities.removeIf(entity -> !entity.isAlive());
+            for (LivingThing parent : List.copyOf(entities)) {
+                if (parent.canReproduce()) {
+                    if (random.nextDouble()<parent.config().reproductionChance()) { parent.reproduce(); }
+                    else { parent.deferReproduction(); }
+                }
+            }
             totalTickNanos += System.nanoTime() - start;
             measuredTicks++;
             steps++;
             accumulator = Math.max(0, accumulator - STEP);
             WorldClock.getInstance().setTime(steps * STEP);
+            tracker.record(steps*STEP);
         }
     }
 
@@ -117,10 +156,9 @@ public final class Simulation {
     public List<LivingThing> entities() { return readOnlyEntities; }
     public TerrainGenerator terrain() { return terrain; }
     public ChunkManager chunks() { return chunks; }
+    public com.ecosphere.event.EventBus events() { return events; }
+    public PopulationTracker populationTracker() { return tracker; }
     public Map<SpeciesType, Long> counts() {
-        EnumMap<SpeciesType, Long> counts = new EnumMap<>(SpeciesType.class);
-        for (SpeciesType type : SpeciesType.values()) { counts.put(type, 0L); }
-        for (LivingThing entity : entities) { counts.merge(entity.species(), 1L, Long::sum); }
-        return Collections.unmodifiableMap(counts);
+        return tracker.counts();
     }
 }

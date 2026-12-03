@@ -42,6 +42,7 @@ class MovementBehaviorTest {
     @Test void predatorChasesAndStopsAtContactWithoutKilling() {
         Wolf wolf = new Wolf(1, 100, 100); Rabbit prey = new Rabbit(2, 110, 100);
         SpatialGrid grid = new SpatialGrid(); grid.insert(wolf); grid.insert(prey);
+        wolf.consumeEnergy(wolf.maxEnergy()*.3);
         wolf.configureBehavior(new Random(42));
         for (int i = 0; i < 100; i++) {
             wolf.prepareMovement(grid, .05); wolf.applyMovement(land(), .05); grid.update(wolf);

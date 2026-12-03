@@ -6,7 +6,12 @@ import java.util.Objects;
 import java.util.Set;
 
 /** Demonstrates encapsulation and inheritance through the Template Method lifecycle. */
-public abstract class LivingThing {
+public abstract class LivingThing implements Reproducible {
+    private final com.ecosphere.species.SpeciesConfig config;
+    private DeathCause deathCause;
+    private boolean baby;
+    private double reproductionCooldown;
+    private java.util.function.Supplier<LivingThing> offspringFactory;
     private final long id;
     private double x;
     private double y;
@@ -30,6 +35,7 @@ public abstract class LivingThing {
         }
         nonnegative(initialEnergy);
         if (initialEnergy > maxEnergy) { throw new IllegalArgumentException("Initial energy exceeds maximum"); }
+        config = com.ecosphere.species.SpeciesConfig.forType(species);
         this.id = id;
         setPosition(x, y);
         previousX = x;
@@ -50,8 +56,9 @@ public abstract class LivingThing {
         if (!alive || dt == 0) { return; }
         double elapsed = Math.min(dt, maxAge - age);
         age = Math.min(maxAge, age + elapsed);
+        reproductionCooldown = Math.max(0, reproductionCooldown - elapsed);
         onUpdate(elapsed);
-        if (age >= maxAge) { die(); }
+        if (age >= maxAge) { die(DeathCause.OLD_AGE); }
     }
 
     protected abstract void onUpdate(double dt);
@@ -74,10 +81,44 @@ public abstract class LivingThing {
 
     public final void gainEnergy(double amount) {
         nonnegative(amount);
-        if (alive) { energy = Math.min(maxEnergy, energy + amount); }
+        if (alive) { energy = Math.min(maxEnergy(), energy + amount); }
     }
 
-    public final void die() { alive = false; }
+    public final void die() { die(DeathCause.OLD_AGE); }
+    public final void die(DeathCause cause) {
+        Objects.requireNonNull(cause);
+        if (alive) { alive = false; deathCause = cause; onDeath(); }
+    }
+    protected void onDeath() { }
+    public final DeathCause deathCause() { return deathCause; }
+    public final com.ecosphere.species.SpeciesConfig config() { return config; }
+    public final boolean isBaby() { return baby && age < config.maturityAge(); }
+    protected final double growthScale() {
+        return isBaby() ? config.babyScale() + (1-config.babyScale()) * age/config.maturityAge() : 1;
+    }
+    public final void initializeBaby() {
+        if (age != 0 || baby || !alive) { throw new IllegalStateException("Only newborns can be initialized"); }
+        baby = true; energy = maxEnergy() * config.babyEnergyFraction();
+    }
+    public final void configureReproduction(java.util.function.Supplier<LivingThing> factory) {
+        offspringFactory = Objects.requireNonNull(factory);
+    }
+    @Override public boolean canReproduce() {
+        return alive && offspringFactory != null && age >= config.maturityAge()
+                && reproductionCooldown <= 1e-9 && energy >= maxEnergy() * config.reproductionThreshold()
+                && energy > config.reproductionCost();
+    }
+    @Override public LivingThing reproduce() {
+        if (!canReproduce()) { throw new IllegalStateException("Reproduction conditions not met"); }
+        LivingThing offspring = offspringFactory.get();
+        if (offspring != null) { if (!offspring.isBaby()) { offspring.initializeBaby(); } consumeEnergy(config.reproductionCost()); }
+        deferReproduction();
+        return offspring;
+    }
+    public final void deferReproduction() { reproductionCooldown = config.cooldown(); }
+    public java.util.Optional<Edible> edible() { return java.util.Optional.empty(); }
+    public void resolveActions(com.ecosphere.world.SpatialGrid grid, com.ecosphere.event.EventBus events, double time) { }
+
     protected static void nonnegative(double value) {
         if (!Double.isFinite(value) || value < 0) { throw new IllegalArgumentException("Value must be finite and nonnegative"); }
     }
@@ -87,9 +128,9 @@ public abstract class LivingThing {
     public final double age() { return age; }
     public final double energy() { return energy; }
     public final double maxAge() { return maxAge; }
-    public final double maxEnergy() { return maxEnergy; }
+    public final double maxEnergy() { return maxEnergy * growthScale(); }
     public final boolean isAlive() { return alive; }
-    public final double size() { return size; }
+    public final double size() { return size * growthScale(); }
     public final int color() { return color; }
     public final SpeciesType species() { return species; }
     public final Set<Biome> habitat() { return habitat; }

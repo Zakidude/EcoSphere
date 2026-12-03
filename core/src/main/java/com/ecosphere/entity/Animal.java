@@ -9,25 +9,31 @@ import com.ecosphere.world.SpatialGrid;
 import com.ecosphere.gen.TerrainGenerator;
 
 /** Demonstrates inheritance and Movable polymorphism with shared metabolism and starvation. */
-public abstract class Animal extends LivingThing implements Movable {
+public abstract class Animal extends LivingThing implements Movable, Edible {
     private final double speed;
     private final double energyDrain;
     private BehaviorStrategy behavior = (self, perception, dt) -> new Steering(0, 0, 0);
     private Steering steering = new Steering(0, 0, 0);
 
-    protected Animal(long id, double x, double y, double speed, double maxAge, double maxEnergy,
-                     double energyDrain, double size, int color, SpeciesType type, Set<Biome> habitat) {
-        super(id, x, y, maxAge, maxEnergy, maxEnergy, size, color, type, habitat);
-        nonnegative(speed);
-        nonnegative(energyDrain);
-        this.speed = speed;
-        this.energyDrain = energyDrain;
+    private AnimalState state = AnimalState.WANDERING;
+    private double actionRemaining;
+    private LivingThing foodTarget;
+    private Random actionRandom = new Random(0);
+    protected Animal(long id,double x,double y,SpeciesType type) {
+        this(id,x,y,type,com.ecosphere.species.SpeciesConfig.forType(type));
+    }
+    private Animal(long id,double x,double y,SpeciesType type,com.ecosphere.species.SpeciesConfig c) {
+        super(id,x,y,c.maxAge(),c.maxEnergy(),c.maxEnergy(),c.size(),c.color(),type,c.habitat());
+        speed=c.speed(); energyDrain=c.drain();
     }
 
     @Override
     protected final void onUpdate(double dt) {
-        consumeEnergy(energyDrain * dt);
-        if (energy() == 0) { die(); }
+        consumeEnergy(energyDrain * growthScale() * dt);
+        actionRemaining = Math.max(0, actionRemaining - dt);
+        if (isAlive() && actionRemaining == 0 && (state==AnimalState.EATING || state==AnimalState.RESTING)) {
+            state=AnimalState.WANDERING;
+        }
     }
 
     @Override
@@ -35,16 +41,52 @@ public abstract class Animal extends LivingThing implements Movable {
         if (isAlive()) { setPosition(x, y); }
     }
     @Override
-    public final double speed() { return speed; }
+    public final double speed() { return speed * growthScale(); }
     public final double hunger() { return 1 - energy() / maxEnergy(); }
     @Override
-    protected final void onEnergyDepleted() { die(); }
+    protected final void onEnergyDepleted() { die(DeathCause.STARVATION); }
     public final double energyDrain() { return energyDrain; }
     public abstract DietType diet();
-    public abstract double visionRadius();
+    public final double visionRadius() { return config().vision() * growthScale(); }
+    @Override public final Set<SpeciesType> preyTypes() { return config().preyTypes(); }
+    public final boolean isHungry() { return energy() < maxEnergy() * config().hungerThreshold(); }
+    public final AnimalState getState() { return isAlive() ? state : AnimalState.DEAD; }
+    public final void transitionTo(AnimalState next) {
+        java.util.Objects.requireNonNull(next);
+        if (next==AnimalState.DEAD && isAlive()) { throw new IllegalArgumentException("Use die with a cause"); }
+        if (isAlive() && actionRemaining==0) { state=next; }
+    }
+    public final void pursueFood(LivingThing target) {
+        if (target != null && (!target.isAlive() || !preyTypes().contains(target.species()))) {
+            throw new IllegalArgumentException("Invalid food target");
+        }
+        foodTarget=target;
+        if (target!=null) { transitionTo(AnimalState.HUNTING); }
+    }
+    @Override public final java.util.Optional<Edible> edible() { return java.util.Optional.of(this); }
+    @Override public final double energyValue() { return isAlive() ? maxEnergy()*config().foodYield() : 0; }
+    @Override public final void beEaten() { die(DeathCause.EATEN); }
+    @Override protected final void onDeath() { state=AnimalState.DEAD; actionRemaining=0; foodTarget=null; }
+    @Override public final void resolveActions(SpatialGrid grid,com.ecosphere.event.EventBus events,double time) {
+        if (!isAlive() || actionRemaining>0 || state==AnimalState.FLEEING || !isHungry() || foodTarget==null
+                || !foodTarget.isAlive() || !preyTypes().contains(foodTarget.species())) { return; }
+        double range=(size()+foodTarget.size())/2+config().interactionPadding();
+        if (Math.hypot(x()-foodTarget.x(),y()-foodTarget.y())>range) { return; }
+        Edible edible=foodTarget.edible().orElse(null);
+        if (edible==null || edible.energyValue()<=0) { return; }
+        if (diet()==DietType.ANIMALS && actionRandom.nextDouble()>=config().catchChance()) {
+            consumeEnergy(config().failedHuntCost());
+            if (isAlive()) { state=AnimalState.RESTING; actionRemaining=config().restDuration(); }
+            foodTarget=null; return;
+        }
+        double gain=edible.energyValue();
+        edible.beEaten(); gainEnergy(gain);
+        events.publish(new com.ecosphere.event.SimEvent(com.ecosphere.event.SimEvent.Type.ATE,time,id(),species(),null,foodTarget.id()));
+        foodTarget=null; state=AnimalState.EATING; actionRemaining=config().eatingDuration();
+    }
     protected abstract BehaviorStrategy defaultBehavior(Random random);
     @Override
-    public final void configureBehavior(Random random) { setBehavior(defaultBehavior(random)); }
+    public final void configureBehavior(Random random) { actionRandom=new Random(random.nextLong()); setBehavior(defaultBehavior(random)); }
     public final void setBehavior(BehaviorStrategy behavior) {
         this.behavior = java.util.Objects.requireNonNull(behavior);
         steering = new Steering(0, 0, 0);
@@ -52,6 +94,9 @@ public abstract class Animal extends LivingThing implements Movable {
     @Override
     public final void prepareMovement(SpatialGrid grid, double dt) {
         if (!isAlive()) { steering = new Steering(0, 0, 0); return; }
+        foodTarget=null;
+        if (actionRemaining>0) { steering=new Steering(0,0,0); return; }
+        state=AnimalState.WANDERING;
         Steering result = behavior.decide(this, new Perception(this, grid), dt);
         steering = result == null ? new Steering(0, 0, 0) : result;
     }
@@ -59,8 +104,8 @@ public abstract class Animal extends LivingThing implements Movable {
     public final void applyMovement(TerrainGenerator terrain, double dt) {
         nonnegative(dt);
         if (!isAlive()) { return; }
-        double dx = steering.dx() * speed * steering.speedFactor() * dt;
-        double dy = steering.dy() * speed * steering.speedFactor() * dt;
+        double dx = steering.dx() * speed() * steering.speedFactor() * dt;
+        double dy = steering.dy() * speed() * steering.speedFactor() * dt;
         int segments = Math.max(1, (int) Math.ceil(Math.hypot(dx, dy) / 0.25));
         dx /= segments; dy /= segments;
         for (int i = 0; i < segments; i++) {
