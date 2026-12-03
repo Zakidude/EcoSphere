@@ -1,0 +1,28 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':core')
+    implementation project(':view')
+    implementation project(':ui')
+    implementation "com.badlogicgames.gdx:gdx:$gdxVersion"
+    implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
+    runtimeOnly "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
+}
+
+tasks.register('terrainPreview', JavaExec) {
+    group = 'application'
+    description = 'Writes a 1024x1024 biome PNG (optional --args="seed").'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.ecosphere.desktop.TerrainPreview'
+    workingDir = rootProject.projectDir
+    systemProperty 'java.awt.headless', 'true'
+}
+
+application {
+    mainClass = 'com.ecosphere.desktop.DesktopLauncher'
+    if (System.getProperty('os.name').toLowerCase().contains('mac')) {
+        applicationDefaultJvmArgs = ['-XstartOnFirstThread']
+    }
+}

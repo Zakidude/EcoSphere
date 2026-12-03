@@ -1,0 +1,23 @@
+# Gradle and build output
+.gradle/
+**/build/
+out/
+*.class
+
+# IntelliJ IDEA, Eclipse, VS Code, and NetBeans
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+.vscode/
+nbproject/private/
+build.xml
+
+# Local configuration and OS files
+local.properties
+.DS_Store
+Thumbs.db
+hs_err_pid*
