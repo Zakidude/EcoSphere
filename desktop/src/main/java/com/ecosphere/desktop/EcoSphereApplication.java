@@ -55,7 +55,7 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         simulation.advance(Gdx.graphics.getDeltaTime());
         ScreenUtils.clear(0.02f, 0.12f, 0.06f, 1f);
         renderer.render(camera);
-        entityRenderer.render(camera, simulation.entities());
+        entityRenderer.render(camera, simulation.entities(), simulation.interpolationAlpha());
         minimap.render(camera);
         overlay.render(seed, camera.position.x, camera.position.y, chunks.loadedChunkCount(),
                 renderer.visibleChunkCount(), renderer.drawnChunkCount(), simulation);

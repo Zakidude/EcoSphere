@@ -10,12 +10,12 @@ import java.util.List;
 public final class EntityRenderer implements Disposable {
     private final ShapeRenderer shapes = new ShapeRenderer();
 
-    public void render(OrthographicCamera camera, List<LivingThing> entities) {
+    public void render(OrthographicCamera camera, List<LivingThing> entities, double alpha) {
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         for (LivingThing entity : entities) {
-            float x = (float) entity.x();
-            float y = (float) entity.y();
+            float x = (float) entity.interpolatedX(alpha);
+            float y = (float) entity.interpolatedY(alpha);
             float size = (float) entity.size();
             if (!entity.isAlive() || !camera.frustum.boundsInFrustum(x, y, 0, size / 2, size / 2, 0)) { continue; }
             int color = entity.color();

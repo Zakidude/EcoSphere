@@ -10,6 +10,8 @@ public abstract class LivingThing {
     private final long id;
     private double x;
     private double y;
+    private double previousX;
+    private double previousY;
     private double age;
     private double energy;
     private final double maxAge;
@@ -30,6 +32,8 @@ public abstract class LivingThing {
         if (initialEnergy > maxEnergy) { throw new IllegalArgumentException("Initial energy exceeds maximum"); }
         this.id = id;
         setPosition(x, y);
+        previousX = x;
+        previousY = y;
         this.maxAge = maxAge;
         this.maxEnergy = maxEnergy;
         this.energy = initialEnergy;
@@ -89,4 +93,11 @@ public abstract class LivingThing {
     public final int color() { return color; }
     public final SpeciesType species() { return species; }
     public final Set<Biome> habitat() { return habitat; }
+    public Set<SpeciesType> preyTypes() { return Set.of(); }
+    public void configureBehavior(java.util.Random random) { }
+    public void prepareMovement(com.ecosphere.world.SpatialGrid grid, double dt) { }
+    public void applyMovement(com.ecosphere.gen.TerrainGenerator terrain, double dt) { }
+    public final void beginTick() { previousX = x; previousY = y; }
+    public final double interpolatedX(double alpha) { return previousX + (x - previousX) * Math.clamp(alpha, 0, 1); }
+    public final double interpolatedY(double alpha) { return previousY + (y - previousY) * Math.clamp(alpha, 0, 1); }
 }

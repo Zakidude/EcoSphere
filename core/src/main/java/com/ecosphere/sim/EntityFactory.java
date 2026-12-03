@@ -7,6 +7,9 @@ import java.util.Objects;
 /** Demonstrates the Factory pattern with monotonic IDs scoped to one simulation world. */
 public final class EntityFactory {
     private long nextId = 1;
+    private final java.util.Random random;
+    public EntityFactory() { this(new java.util.Random(0)); }
+    public EntityFactory(java.util.Random random) { this.random = Objects.requireNonNull(random); }
 
     public LivingThing create(SpeciesType type, double x, double y) {
         Objects.requireNonNull(type, "type");
@@ -20,6 +23,7 @@ public final class EntityFactory {
             case TREE -> new Tree(nextId, x, y);
         };
         nextId++;
+        entity.configureBehavior(new java.util.Random(random.nextLong()));
         return entity;
     }
 }

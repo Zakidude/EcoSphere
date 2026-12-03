@@ -20,7 +20,10 @@ public final class Simulation {
     private final TerrainGenerator terrain;
     private final ChunkManager chunks;
     private final Random random;
-    private final EntityFactory factory = new EntityFactory();
+    private final EntityFactory factory;
+    private final com.ecosphere.world.SpatialGrid grid = new com.ecosphere.world.SpatialGrid();
+    private double totalTickNanos;
+    private long measuredTicks;
     private final List<LivingThing> entities = new ArrayList<>();
     private final List<LivingThing> readOnlyEntities = Collections.unmodifiableList(entities);
     private double accumulator;
@@ -32,6 +35,7 @@ public final class Simulation {
         this.terrain = Objects.requireNonNull(terrain);
         this.chunks = Objects.requireNonNull(chunks);
         this.random = Objects.requireNonNull(random);
+        factory = new EntityFactory(random);
         WorldClock.getInstance().setTime(0);
     }
 
@@ -56,7 +60,9 @@ public final class Simulation {
             double x = CENTER + dx;
             double y = CENTER + dy;
             if (candidate.habitat().contains(terrain.tileAt((int) x, (int) y).biome())) {
-                entities.add(factory.create(type, x, y));
+                LivingThing entity = factory.create(type, x, y);
+                entities.add(entity);
+                grid.insert(entity);
                 remaining--;
             }
         }
@@ -69,6 +75,7 @@ public final class Simulation {
             throw new IllegalArgumentException("Duplicate entity ID");
         }
         entities.add(entity);
+        grid.insert(entity);
     }
 
     /** Advances all accumulated time; pause preserves the fractional remainder. */
@@ -79,8 +86,17 @@ public final class Simulation {
         if (paused) { return; }
         accumulator += realSeconds * speed;
         while (accumulator + 1e-12 >= STEP) {
+            long start = System.nanoTime();
+            for (LivingThing entity : entities) { entity.beginTick(); grid.update(entity); }
+            for (LivingThing entity : entities) { entity.prepareMovement(grid, STEP); }
             for (LivingThing entity : entities) { entity.update(STEP); }
+            for (LivingThing entity : entities) { entity.applyMovement(terrain, STEP); }
+            for (LivingThing entity : entities) {
+                if (entity.isAlive()) { grid.update(entity); } else { grid.remove(entity); }
+            }
             entities.removeIf(entity -> !entity.isAlive());
+            totalTickNanos += System.nanoTime() - start;
+            measuredTicks++;
             steps++;
             accumulator = Math.max(0, accumulator - STEP);
             WorldClock.getInstance().setTime(steps * STEP);
@@ -95,6 +111,9 @@ public final class Simulation {
     public boolean isPaused() { return paused; }
     public double speed() { return speed; }
     public long stepCount() { return steps; }
+    public com.ecosphere.world.SpatialGrid spatialGrid() { return grid; }
+    public double averageTickMillis() { return measuredTicks == 0 ? 0 : totalTickNanos / measuredTicks / 1_000_000; }
+    public double interpolationAlpha() { return paused ? 1 : Math.clamp(accumulator / STEP, 0, 1); }
     public List<LivingThing> entities() { return readOnlyEntities; }
     public TerrainGenerator terrain() { return terrain; }
     public ChunkManager chunks() { return chunks; }

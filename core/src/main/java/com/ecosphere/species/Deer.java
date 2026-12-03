@@ -7,4 +7,5 @@ public final class Deer extends Herbivore {
     public Deer(long id, double x, double y) {
         super(id, x, y, 8, 1800, 120, 0.04, 1.8, 0xE8B780, SpeciesType.DEER, Set.of(GRASSLAND, FOREST));
     }
+    @Override public double visionRadius() { return 36; }
 }

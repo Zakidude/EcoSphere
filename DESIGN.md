@@ -43,9 +43,17 @@
 | `sim.WorldClock` | Encapsulated active-world time | Singleton |
 | `view.EntityRenderer` | Appearance polymorphism through LivingThing | — |
 | `ui.SimulationControls` | InputAdapter inheritance; simulation key encapsulation | — |
+| `world.SpatialGrid` | Encapsulation of incremental spatial membership and local query work | Spatial Hash |
+| `behavior.BehaviorStrategy` | Swappable decision abstraction | Strategy |
+| `behavior.Steering` | Immutable validated direction and speed | Value Object |
+| `behavior.Perception` | Encapsulation of nearby threats, prey, and peers | — |
+| `behavior.WanderBehavior` | Encapsulated random heading, turn rate, and pause state | Strategy |
+| `behavior.FleeBehavior` | Polymorphic nearest-threat steering | Strategy |
+| `behavior.HuntBehavior` | Polymorphic nonlethal pursuit with contact stop | Strategy |
+| `behavior.PriorityBehavior` | Composition of ordered applicable behaviors | Composite; Strategy |
 
-Milestone 5 adds an entity hierarchy and basic fixed-step simulation, without
-behaviors or a spatial grid. Core uses only the Java standard library. Production classes above use
+Milestone 6 adds deterministic movement strategies, terrain-safe locomotion, and
+a spatial hash, without eating or reproduction. Core uses only the Java standard library. Production classes above use
 the `com.ecosphere` prefix. Application lifecycle wiring moved from view to desktop
 so view never needs a dependency on UI.
 
@@ -75,7 +83,7 @@ so view never needs a dependency on UI.
   preserves window aspect ratio. Camera bounds include the entire visible rectangle.
   On extreme window aspect ratios zoom is further capped so visible chunks fit the
   LRU and the viewport fits the world, avoiding cache thrashing or exposed borders.
-- Behaviors, reproduction, a spatial grid, and additional panels remain for later milestones.
+- Eating, reproduction, and additional panels remain for later milestones.
 
 ## Smooth camera and minimap
 
@@ -188,8 +196,8 @@ minimap gesture capture through the actual InputMultiplexer.
   independent simulations intentionally reuse ID sequences for deterministic replay.
   Direct constructors require caller-supplied unique IDs. Simulation rejects duplicate
   IDs on manual insertion.
-- Animals have no autonomous motion yet. Movable exposes speed and guarded relocation;
-  positions stay unchanged during update until behaviors are introduced.
+- Animals now have autonomous movement configured through the factory, as described
+  in Milestone 6 below. Plants remain stationary.
 - Simulation owns the terrain/chunk references, injected Random, entity list, and
   factory. Its read-only entity view prevents callers from bypassing insertion guards.
   A 0.05-second accumulator calls the same update on each LivingThing and removes dead
@@ -231,3 +239,69 @@ minimap gesture capture through the actual InputMultiplexer.
 | `sim.SimulationTest` | Tests injected Random, habitats, exact counts, determinism, speed/pause, removal, and fixed steps | Accumulator verification |
 | `sim.SimulationTest.CountingThing` | Polymorphic update counting fixture | Template Method specialization |
 | `ui.SimulationControlsTest` | Tests key routing, speed limits and pause | — |
+
+## Movement and spatial grid (Milestone 6)
+
+- SpatialGrid uses configurable cells (default 16 tiles), mixed packed cell keys,
+  insertion-ordered buckets, and a membership map. Insert is idempotent; update
+  moves membership only when the cell changes. Remove deletes empty buckets.
+  Queries enumerate intersecting cells, filter by exact circular distance, ignore
+  dead entities, and return immutable ID-ordered results. `lastQueryCandidateCount`
+  reports distance checks: the locality test finds one nearby entity among 10,000
+  while examining exactly one candidate. Coordinate keys use a bijective 64-bit
+  mix to avoid Long's x-XOR-y hash collisions on regular cell layouts.
+- BehaviorStrategy returns nullable Steering: null declines a priority; an explicit
+  zero vector claims it and stops movement. Steering is immutable, finite, direction
+  length at most one, with speedFactor in 0..2. PriorityBehavior uses the first
+  applicable strategy, including a stop, without type inspection.
+- Herbivore config composes Flee > Wander; Predator config composes Hunt > Wander.
+  The factory injects an independent seeded Random into each animal strategy.
+  Simulation's factory uses its injected Random, so population and movement replay
+  deterministically. Animal.setBehavior swaps strategies and clears pending steering.
+  Direct species construction starts stationary until configured; plants ignore
+  configuration and movement hooks and never acquire a strategy.
+- Vision radii are Deer 36, Rabbit 28, Wolf 48, Fox 40 tiles. Wolf preyTypes is
+  {Deer,Rabbit}; Fox preyTypes is {Rabbit}; other species have an empty prey set.
+  Perception derives threats from others' preyTypes, prey from self.preyTypes, and
+  peers from SpeciesType. Lists are nearest-first with ID tie breaks, exclude self,
+  and include only live neighbors within the querying animal's radius.
+- Wander has a seeded initial heading, a slowly varying turn rate bounded to
+  0.7 radians/second, 0.5–2.5-second decision intervals, occasional pauses, and
+  speed factor 0.65. Flee uses nearest threat and factor 1.5, with a deterministic
+  direction for coincident positions. Hunt uses nearest prey and factor at most
+  1.15; it caps travel to stop at the combined half-size distance. It never kills,
+  consumes energy from prey, or invokes reproduction.
+- Each tick snapshots previous positions and refreshes grid membership (also handling
+  explicit external relocation), computes all steering against the unchanged tick
+  state, runs lifecycle updates, applies movement, then updates/removes memberships.
+  These are polymorphic LivingThing hooks; no instanceof dispatch or entity-wide
+  perception scans are used. Plants inherit no-op movement hooks.
+- Animal movement multiplies steering by speed and dt, clamps world coordinates to
+  [0,4096), and checks terrain at substeps no longer than 0.25 tiles. If diagonal
+  movement is blocked, it attempts each axis independently to slide. OCEAN and
+  MOUNTAIN are forbidden for all land animals; other biome transitions are allowed.
+  Natural blocked wandering turns as its heading changes, without teleportation.
+- EntityRenderer interpolates previous/current tick positions using the accumulator
+  fraction (one tick of render latency), and culls at the interpolated location.
+  Paused rendering uses current positions. Debug overlay adds only total entity
+  count and average tick duration. Timing includes grid synchronization, perception,
+  strategies, lifecycle, movement, and cleanup; it does not affect simulation state.
+  The optional vision-circle UI toggle was not added.
+
+### Verification and performance
+
+- Two independent seed-42 populations remain position-identical after each of 1000
+  ticks. Every animal is checked every tick for world bounds and forbidden biomes;
+  plants retain their initial coordinates. The render chunk cache stays unloaded.
+- A benchmark runs 5000 active animals (1250 each Rabbit, Deer, Wolf, Fox) across a
+  1024x1024 region on uniform grassland. This measures full grid/strategy/movement
+  ticks, excluding setup and rendering: 30 warmup ticks, then 100 measured ticks.
+  Measured average on this machine: **39.868 ms/tick**, below the asserted **50 ms**
+  budget for 20 Hz. This is a local timing regression check, not a hardware-independent
+  guarantee; procedural terrain costs and different crowd densities can change it.
+
+| Test class | OOP concept | Pattern |
+| --- | --- | --- |
+| `world.SpatialGridTest` | Tests membership, cell crossing, negative coordinates, removal and candidate locality | Spatial Hash verification |
+| `behavior.MovementBehaviorTest` | Tests all steering strategies, perception, priority stops, seeded wander, runtime swap, sliding, and interpolation | Strategy; Composite verification |
+| `sim.MovementSimulationTest` | Tests seeded replay, 1000-tick terrain safety, plant immobility, and 5000-animal timing | Spatial Hash; Strategy verification |

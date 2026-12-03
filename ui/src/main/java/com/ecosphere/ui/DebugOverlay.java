@@ -43,9 +43,11 @@ public final class DebugOverlay implements Disposable {
             text += type + ": " + counts.get(type) + "  ";
             if (type == com.ecosphere.species.SpeciesType.WOLF) { text += "\n"; }
         }
+        text += String.format(Locale.ROOT, "%nEntities: %d | Average tick: %.3f ms",
+                simulation.entities().size(), simulation.averageTickMillis());
         batch.begin();
         batch.setColor(0, 0, 0, 0.75f);
-        batch.draw(background, 8, height - 188, 440, 180);
+        batch.draw(background, 8, height - 208, 440, 200);
         batch.setColor(1, 1, 1, 1);
         font.draw(batch, text, 18, height - 18);
         batch.end();
