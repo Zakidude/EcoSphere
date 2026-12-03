@@ -29,7 +29,8 @@ public abstract class Animal extends LivingThing implements Movable, Edible {
 
     @Override
     protected final void onUpdate(double dt) {
-        consumeEnergy(energyDrain * growthScale() * dt);
+        consumeEnergy(energyDrain * growthScale() * weatherEffects().animalDrain()
+                * (diet()==DietType.PLANTS ? weatherEffects().herbivoreDrain() : 1) * dt);
         actionRemaining = Math.max(0, actionRemaining - dt);
         if (isAlive() && actionRemaining == 0 && (state==AnimalState.EATING || state==AnimalState.RESTING)) {
             state=AnimalState.WANDERING;
@@ -41,13 +42,21 @@ public abstract class Animal extends LivingThing implements Movable, Edible {
         if (isAlive()) { setPosition(x, y); }
     }
     @Override
-    public final double speed() { return speed * growthScale(); }
+    public final double speed() { return speed * growthScale() * weatherEffects().animalSpeed(); }
     public final double hunger() { return 1 - energy() / maxEnergy(); }
     @Override
     protected final void onEnergyDepleted() { die(DeathCause.STARVATION); }
     public final double energyDrain() { return energyDrain; }
     public abstract DietType diet();
-    public final double visionRadius() { return config().vision() * growthScale(); }
+    public final double visionRadius() { return config().vision() * growthScale() * weatherEffects().vision(); }
+    /** Overrides this tick's steering for a hazard; the configured behavior remains swappable and intact. */
+    @Override public final void fleeFrom(double x,double y) {
+        if(!isAlive())return;
+        double dx=x()-x,dy=y()-y,distance=Math.hypot(dx,dy);
+        if(distance==0){dx=(id()%2==0 ? 1 : -1);dy=0;distance=1;}
+        steering=new Steering(dx/distance,dy/distance,com.ecosphere.sim.WeatherEffects.fireFleeFactor());
+        state=AnimalState.FLEEING;foodTarget=null;actionRemaining=0;
+    }
     @Override public final Set<SpeciesType> preyTypes() { return config().preyTypes(); }
     public final boolean isHungry() { return energy() < maxEnergy() * config().hungerThreshold(); }
     public final AnimalState getState() { return isAlive() ? state : AnimalState.DEAD; }

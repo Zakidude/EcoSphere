@@ -31,8 +31,8 @@ public final class GameUi extends InputAdapter implements Disposable {
         status=new Label("",skin);status.setTouchable(Touchable.disabled);
         stage.addActor(inspector);stage.addActor(controls);stage.addActor(stats);stage.addActor(graph);stage.addActor(status);
         help=new Window("KEYS & TOOLS [H]",skin);help.setMovable(false);help.setModal(true);help.pad(18);
-        Label text=new Label("WASD / arrows - smooth camera pan\nWheel - zoom toward cursor\nRight / middle drag - camera pan\nLeft click - select / active tool\nEsc - clear selection and follow\nF - toggle follow selected\nG - population graph\nTAB - controls panel\nH - this help window\nM - minimap\nT - icons and shadows\nN - day/night lighting\nF3 - terrain quality High / Low\nSPACE - pause / play\n[ / ] - halve / double speed\nMinimap click / drag - navigate\n\nSpawn: choose species, then click map.\nGreen cursor = valid; red = invalid.\nRemove uses the same nearby selection.\nBirths include the starting population.",skin);
-        help.add(text).left().row();TextButton close=new TextButton("Close help [H]",skin);help.add(close).growX().height(30).padTop(12);
+        Label text=new Label("WASD / arrows - smooth camera pan\nWheel - zoom toward cursor\nRight / middle drag - camera pan\nLeft click - select / active tool\nEsc - clear selection and follow\nF - toggle follow selected\nG - population graph\nTAB - controls panel\nH - this help window\nM - minimap\nT - icons and shadows\nN - day/night lighting\nF3 - terrain quality High / Low\nSPACE - pause / play\n[ / ] - halve / double speed\nMinimap click / drag - navigate\n\nSpawn: choose species, then click map.\nGreen cursor = valid; red = invalid.\nRemove uses the same nearby selection.\nDisasters: scroll Controls; click map for\nWildfire / Meteor. Force Auto restores weather.\nBirths include the starting population.",skin);
+        ScrollPane helpScroll=new ScrollPane(text,skin);helpScroll.setScrollingDisabled(true,false);help.add(helpScroll).grow().row();TextButton close=new TextButton("Close help [H]",skin);help.add(close).growX().height(30).padTop(12);
         close.addListener(new com.badlogic.gdx.scenes.scene2d.utils.ClickListener(){@Override public void clicked(InputEvent event,float x,float y){help.setVisible(false);}});
         help.setVisible(false);stage.addActor(help);
     }
@@ -44,10 +44,10 @@ public final class GameUi extends InputAdapter implements Disposable {
         stats.setBounds(width-246,height-340,234,292);
         graph.setBounds(278,16,Math.min(600,width-538),228);
         status.setBounds(12,height-38,width-24,28);
-        help.setBounds((width-430)/2f,(height-430)/2f,430,430);
+        help.setBounds((width-450)/2f,(height-560)/2f,450,560);
     }
     public void render(float dt,long seed,OrthographicCamera camera,int loaded,int visible) {
-        inspector.refresh();controls.refresh();stats.refresh();
+        inspector.refresh();controls.refresh(camera.position.x,camera.position.y);stats.refresh(camera.position.x,camera.position.y);
         status.setText(String.format(Locale.ROOT,"EcoSphere  |  Seed %d  |  %.0f, %.0f  |  Chunks %d / %d visible  |  %.1fx%s  |  H help",seed,camera.position.x,camera.position.y,loaded,visible,simulation.speed(),simulation.isPaused()?" PAUSED":""));
         stage.act(Math.min(dt,.1f));stage.draw();
     }

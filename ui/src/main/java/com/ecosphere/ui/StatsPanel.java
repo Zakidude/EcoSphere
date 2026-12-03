@@ -9,11 +9,13 @@ public final class StatsPanel extends Table {
     private final Label text;
     private final Simulation simulation;
     public StatsPanel(Skin skin,Simulation simulation) {
-        this.simulation=simulation;GeneratedSkin.panel(this,skin,"WORLD STATISTICS");text=new Label("",skin);add(text).growX().left();
+        this.simulation=simulation;GeneratedSkin.panel(this,skin,"WORLD STATISTICS");text=new Label("",skin);text.setWrap(true);ScrollPane scroll=new ScrollPane(text,skin);scroll.setScrollingDisabled(true,false);scroll.setFadeScrollBars(false);add(scroll).grow();
     }
-    public void refresh() {
+    public void refresh(double x,double y) {
         var tracker=simulation.populationTracker();
         StringBuilder value=new StringBuilder(String.format(Locale.ROOT,"Time: %.1f s  |  Day %d\nEntities: %d\nBirths: %d (includes initial)\n",simulation.time(),WorldClock.getInstance().dayCount(),simulation.entities().size(),tracker.births()));
+        value.append("Weather here: ").append(simulation.weatherAt(x,y)).append("\nActive disasters: ").append(simulation.activeDisasters().size()).append("\n");
+        for(var disaster:simulation.activeDisasters())value.append(disaster.name()).append("\n");
         for(var cause:DeathCause.values())value.append(cause).append(": ").append(tracker.deaths().get(cause)).append('\n');
         for(var type:SpeciesType.values())value.append(type).append(": ").append(simulation.counts().get(type)).append('\n');
         text.setText(value);

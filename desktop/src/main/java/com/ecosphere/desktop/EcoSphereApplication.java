@@ -17,6 +17,7 @@ import com.ecosphere.view.MapRenderer;
 import com.ecosphere.view.VisualSettings;
 import com.ecosphere.view.DecorationLayer;
 import com.ecosphere.view.DayNightLighting;
+import com.ecosphere.view.WeatherRenderer;
 import com.ecosphere.sim.WorldClock;
 import com.ecosphere.view.Minimap;
 import com.ecosphere.world.ChunkManager;
@@ -37,6 +38,7 @@ public final class EcoSphereApplication extends ApplicationAdapter {
     private Minimap minimap;
     private Simulation simulation;
     private AnimatedEntityRenderer entityRenderer;
+    private WeatherRenderer weatherRenderer;
 
     public EcoSphereApplication(long seed) {
         this.seed = seed;
@@ -49,6 +51,7 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         simulation = new Simulation(terrain, chunks, new Random(seed));
         simulation.populate();
         entityRenderer = new AnimatedEntityRenderer(simulation);
+        weatherRenderer = new WeatherRenderer(simulation,visuals,seed);
         controls = new CameraController(camera, WORLD_SIZE, chunks.maxChunks());
         controls.resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         renderer = new MapRenderer(chunks,terrain,seed,WORLD_SIZE,visuals);
@@ -73,6 +76,7 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         renderer.render(camera,Gdx.graphics.getDeltaTime(),light);
         worldTools.renderWorld();
         entityRenderer.render(camera,Gdx.graphics.getDeltaTime(),decorations,light);
+        weatherRenderer.render(camera,Gdx.graphics.getDeltaTime());
         minimap.render(camera);
         ui.render(Gdx.graphics.getDeltaTime(),seed,camera,chunks.loadedChunkCount(),renderer.visibleChunkCount());
         Gdx.graphics.setTitle("EcoSphere | FPS: " + Gdx.graphics.getFramesPerSecond());
@@ -94,6 +98,7 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         decorations.dispose();
         renderer.dispose();
         entityRenderer.dispose();
+        weatherRenderer.dispose();
         chunks.clear();
     }
 }

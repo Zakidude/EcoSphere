@@ -91,6 +91,21 @@
 | `view.DayNightLighting.Light` | Immutable world, creature and sun parameters | Value Object |
 | `view.ChunkTextureCache.Entry` | Encapsulation of resident texture and replacement worker lifetime | Observer resource ownership |
 | `view.AnimatedEntityRenderer.DepthItem` | Shared depth-sorted creature/decoration drawing callback | Command |
+| `sim.WeatherType` | Enum states supplying immutable environment behavior | State |
+| `sim.WeatherEffects` | Centralized immutable growth, metabolism, movement, vision and disaster tuning | Configuration Value Object |
+| `sim.WeatherSystem` | Encapsulation of seeded regional state and clock-driven transitions | Enum-based State |
+| `sim.disaster.Disaster` | Abstract lifecycle and receiver-bound action contract | Command |
+| `sim.disaster.Disaster.Kind` | Type-safe read-only disaster metadata | Enum value set |
+| `sim.disaster.TimedDisaster` | Shared lifecycle, guarded execution and exactly-once events | Command; Template Method |
+| `sim.disaster.Drought` | Polymorphic temporary regional weather override | Command |
+| `sim.disaster.Blizzard` | Polymorphic temporary all-land cold override | Command |
+| `sim.disaster.Wildfire` | Encapsulated spreading plant damage and hazard steering | Command |
+| `sim.disaster.Plague` | Encapsulated exact seeded species casualty selection | Command |
+| `sim.disaster.Meteor` | Encapsulated instant spatial area kill | Command |
+| `view.WeatherVisualModel` | Read-only regional projection and view-time fading | Observer data consumer |
+| `view.WeatherVisualModel.Fire` | Immutable fire draw snapshot | Value Object |
+| `view.WeatherVisualModel.FireTrack` | Private fading-emitter memory independent of core lifetime | — |
+| `view.WeatherRenderer` | Composition of generated art, bounded particles and interpolated overlays | Resource owner |
 
 Milestone 9A adds smooth, detailed terrain, water effects, deterministic view props,
 and day/night lighting. Core source, tests and build files are unchanged from the
@@ -698,3 +713,157 @@ continued normally. A separate clock-driven 90-second night preview (paused only
 for inspection) also rendered successfully with readable animals and 1550 entities.
 No GL errors occurred. Local render exports are `build/terrain-9a-zoom-1.png`,
 `build/terrain-9a-zoom-2.png`, and `build/terrain-9a-night.png`.
+
+
+## Weather and disasters (Milestone 9B)
+
+Weather and disaster effects live entirely in pure Java core; view only reads their
+state and draws cosmetics. Terrain generation, habitats, species balance, terrain
+textures and decorative props are unchanged. The default population RNG sequence
+now includes two seed draws to isolate weather and disaster random streams.
+
+- WeatherSystem implements enum-based State: each WeatherType supplies a shared
+  immutable WeatherEffects configuration. Every 256x256-tile region has a seeded
+  clock offset and a new state opportunity every 60 simulation seconds. The biome
+  within that region restricts eligible natural states. Grassland has 30% rain,
+  8% drought, 7% storm; forest has 35% rain, 7% storm; desert has 35% drought;
+  tundra/snow have 50% snow, 5% storm. Remaining probability is clear. Other biomes
+  are naturally clear. Consecutive periods may retain the same state.
+- WeatherSystem takes an injected Random once and reads WorldClock through its
+  update method. Coordinate/biome/epoch hashes select subsequent states without
+  consuming random values during queries. Query order, chunk loading, rendering
+  and camera movement cannot affect weather or population outcomes. Simulation
+  synchronizes its own tick time into WorldClock before updating weather, preserving
+  deterministic replay even when two simulations are advanced alternately.
+- Simulation.weatherAt validates world coordinates and caches only immutable tile
+  biomes (bounded to 65,536 entries); no chunks need be generated. Each entity gets
+  its regional effects before behavior perception, lifecycle, movement and breeding.
+  Forced weather applies everywhere until Auto/null restores natural states.
+  Active disaster overrides take precedence; the newest applicable override wins.
+  Ending a command restores underlying weather, including any manual force setting.
+
+| State | Grass growth/spreading | Animal movement | Metabolism | Vision |
+| --- | --- | --- | --- | --- |
+| Clear | Normal | Normal | Normal | Normal |
+| Rain | Energy growth 1.65x | Normal | Normal | Normal |
+| Drought | No growth or spreading; loses 0.025 energy/s, dies at zero | Normal | Herbivores drain 1.35x | Normal |
+| Snow | No growth or spreading | Speed 0.65x | All animals drain 1.25x | Normal |
+| Storm | Energy growth 0.8x | Normal | Normal | Radius 0.55x |
+
+Grass specializes a Plant weather-sensitivity hook; trees retain normal growth.
+Plants override hazard response rather than requiring an instanceof/type chain.
+Weather does not accelerate biological age or reproduction cooldown. WeatherEffects
+contains effect multipliers and all disaster balance values; WeatherSystem has named
+probability thresholds. Animal behavior strategies remain swappable and unchanged.
+
+- Disaster is a receiver-bound Command with start(), update(dt), isFinished(), typed
+  metadata and polymorphic environment/steering hooks. TimedDisaster validates input,
+  rejects reuse, clamps its elapsed time and guarantees one DISASTER_STARTED and one
+  DISASTER_ENDED notification. Commands advance only on simulation ticks, so pause,
+  speed and frame partitioning apply normally. There are no automatic random disasters.
+- Drought lasts 60 seconds and affects grassland/desert. Blizzard lasts 45 seconds
+  and imposes snow on all land. Wildfire starts at radius 5, expands 2 tiles/s for
+  35 seconds, kills plants in that radius using SpatialGrid, and makes animals within
+  an extra 14 tiles flee at a 1.6 speed factor. Existing terrain/world movement guards
+  still apply. Fire does not kill animals directly or change biomes/decoration data.
+- Plague instantly kills round(population * fraction), default 25%, of the chosen
+  living species. Sampling is shuffled without replacement using the simulation's
+  isolated seeded disaster stream. Meteor instantly kills every living entity within
+  24 tiles of the chosen point, including plants and animals. Both complete immediately.
+- Simulation.triggerDisaster checks receiver ownership, starts the command, and
+  immediately publishes/removes casualties even while paused. Normal tick casualties
+  use the same cleanup, with one DIED event before each entity leaves the list/grid.
+  New causes DROUGHT, WILDFIRE, PLAGUE and METEOR retain truthful statistics and feed
+  the existing view-side death animations. SimEvent retains its entity constructor;
+  disaster events instead carry a name, ID 0 and no species/cause. PopulationTracker
+  ignores those notifications for population counters and retains disaster start
+  history for graphs, including graphs constructed after a disaster.
+- WeatherVisualModel samples a 12x8 view grid, exponentially fades weather weights,
+  bilinearly interpolates them at cell boundaries, and retains fading fire snapshots
+  after commands end. Visible fire emitters are culled and capped at 16. No visual
+  code changes simulation time, randomness or entities.
+- WeatherRenderer draws seeded falling streaks, drifting soft snow, warm drought
+  tint, dark storm tint with short lightning flashes, and anchored screen-space
+  flame/smoke particles. A single generated texture page and SpriteBatch serve all
+  effects. Overlay vertices interpolate tint without overlapping rectangles or grid
+  seams. Effects render above the world and below UI/minimap. Particle motion/fades
+  use view time (cosmetics continue while paused); damage stays on simulation time.
+  High caps total particles at 640 (480 weather + 160 fire), Low at 240 (180 + 60).
+  VisualSettings contains quality budgets, fade/tint/rain/snow/lightning settings.
+- ControlPanel's captured scroll area retains all existing controls and adds Force
+  weather (Auto plus every state), Drought/Blizzard buttons, a separate plague species
+  selector/button, and Wildfire/Meteor placement tools. Click the world once to place
+  either area command; the cursor shows its initial radius and then returns to Select.
+  Disasters are lower in the panel: scroll inside Controls. Weather indicators describe
+  the camera center. Stats show weather, active commands and all death causes in a
+  scroll area; panel bounds and the reserved minimap footprint stay unchanged.
+- PopulationGraphModel observes events for invalidation and projects tracker start
+  history into its ten-minute window. PopulationGraph marks each start with a labeled
+  orange vertical line, independent of population scale. Instant disasters also get
+  markers. Help documents the new controls; input order remains UI, minimap, camera,
+  world tools, so clicking a disaster button never places one through the UI.
+
+### Milestone 9B tests and default-weather survival
+
+New WeatherSystemTest verifies same/different seeds, changing regional states,
+query-order independence, all naturally eligible states, forced weather, frame
+partitioning, pause, rain growth, drought loss/death and breeding suppression,
+snow movement/metabolism, storm vision, and recovery when weather clears.
+DisasterTest covers spreading fire/plant death/fleeing, exact seeded plague victims,
+meteor radius/immediate paused removal, overlapping timed overrides, exactly-once
+start/end events and timestamps, invalid commands, identity guards and tracker history.
+Existing PopulationCycleTest now exercises default weather through its entire
+600-second survival and replay checks; every death checks that no species goes extinct.
+WeatherVisualModelTest covers fades, smooth spatial interpolation, culling, immutable
+snapshots and budgets. PopulationGraphModelTest covers paused markers and time-window
+expiry. No libGDX imports or dependencies enter core.
+
+| New test class | OOP concept | Pattern |
+| --- | --- | --- |
+| `sim.WeatherSystemTest` | Tests weather State determinism and polymorphic lifecycle effects | State verification |
+| `sim.DisasterTest` | Tests lifecycle abstraction, hazard polymorphism and event/counter isolation | Command; Observer verification |
+| `view.WeatherVisualModelTest` | Tests read-only projection, temporal/spatial interpolation and bounded effects | Value Object verification |
+
+Seed 42, default start population, natural weather, counts at every simulated minute:
+
+| Minute | Deer | Rabbit | Wolf | Fox | Grass | Tree |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 25 | 40 | 6 | 8 | 400 | 60 |
+| 1 | 25 | 44 | 6 | 8 | 1126 | 60 |
+| 2 | 28 | 44 | 6 | 9 | 1400 | 60 |
+| 3 | 29 | 43 | 6 | 9 | 1400 | 60 |
+| 4 | 30 | 40 | 6 | 8 | 1400 | 60 |
+| 5 | 29 | 39 | 6 | 9 | 1400 | 67 |
+| 6 | 29 | 46 | 6 | 9 | 1400 | 67 |
+| 7 | 30 | 45 | 6 | 9 | 1400 | 67 |
+| 8 | 29 | 50 | 6 | 8 | 1400 | 67 |
+| 9 | 29 | 51 | 6 | 8 | 1400 | 77 |
+| 10 | 29 | 47 | 8 | 8 | 1400 | 77 |
+
+The test prints the table to core/build/test-results/test/
+TEST-com.ecosphere.sim.PopulationCycleTest.xml. SpeciesConfig stats/caps need no
+retuning. The existing 5000-animal test retains its 50 ms average tick budget.
+
+### Milestone 9B rendering and FPS checks
+
+An actual hidden LWJGL3/OpenGL window rendered terrain streaming, lighting,
+entities/props, the live simulation, minimap, Scene2D and weather at 1280x720,
+High quality, default zoom 1.0, seed 42, with vsync off and a 60 FPS cap.
+Each phase warmed for at least 3 seconds and sampled for 2 seconds. Final
+measurements after fixing the tint seams:
+
+| Scene | Particles | Entities | FPS | Render + simulation p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Heavy rain (forced rain) | 480 | 539 | 58.82 | 12.521 ms |
+| Wildfire (clear weather) | 160 | 537 | 59.96 | 4.153 ms |
+| Snow + wildfire | 640 | 535 | 59.99 | 3.469 ms |
+| Storm + wildfire | 640 | 535 | 60.04 | 3.338 ms |
+
+These are local, capped measurements rather than an uncapped hardware guarantee.
+All scenes stayed inside the particle budget with no OpenGL errors. Render exports
+build/weather-9b-0.png through weather-9b-3.png were visually inspected, including
+verification that the storm overlay has no grid seams. A separate UI smoke run
+clicked all disaster buttons, placed fire/meteor through the world input chain,
+verified plague species and force/Auto choices, graph/stat rendering, UI gesture
+capture, and minimap clearance at 1280x720 and 960x640. Local harnesses/screenshots
+remain ignored build artifacts, not new product tools.

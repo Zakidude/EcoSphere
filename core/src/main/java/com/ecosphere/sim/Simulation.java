@@ -34,11 +34,18 @@ public final class Simulation {
     private double speed = 1;
     private boolean paused;
     private long steps;
+    private final WeatherSystem weather;
+    private final Random disasterRandom;
+    private final List<com.ecosphere.sim.disaster.Disaster> disasters = new ArrayList<>();
+    private final Map<Long,com.ecosphere.world.Biome> weatherBiomes = new java.util.HashMap<>();
+    private static final int WEATHER_BIOME_CACHE_SIZE = 65536;
 
     public Simulation(TerrainGenerator terrain, ChunkManager chunks, Random random) {
         this.terrain = Objects.requireNonNull(terrain);
         this.chunks = Objects.requireNonNull(chunks);
         this.random = Objects.requireNonNull(random);
+        weather = new WeatherSystem(new Random(random.nextLong()));
+        disasterRandom = new Random(random.nextLong());
         factory = new EntityFactory(random);
         events.subscribe(tracker);
         WorldClock.getInstance().setTime(0);
@@ -80,6 +87,7 @@ public final class Simulation {
         entity.configureReproduction(() -> offspringNear(entity));
         entities.add(entity);
         grid.insert(entity);
+        entity.applyWeather(weatherAt(entity.x(),entity.y()));
         events.publish(new com.ecosphere.event.SimEvent(com.ecosphere.event.SimEvent.Type.BORN,
                 eventTime,entity.id(),entity.species(),null,0));
     }
@@ -149,21 +157,23 @@ public final class Simulation {
         while (accumulator + 1e-12 >= STEP) {
             long start = System.nanoTime();
             eventTime=(steps+1)*STEP;
-            for (LivingThing entity : entities) { entity.beginTick(); grid.update(entity); }
+            WorldClock.getInstance().setTime(eventTime);
+            weather.update(WorldClock.getInstance());
+            for(var disaster:List.copyOf(disasters))disaster.update(STEP);
+            disasters.removeIf(com.ecosphere.sim.disaster.Disaster::isFinished);
+            for (LivingThing entity : entities) {
+                entity.beginTick(); grid.update(entity);
+                entity.applyWeather(weatherAt(entity.x(),entity.y()));
+            }
             for (LivingThing entity : entities) { entity.prepareMovement(grid, STEP); }
+            for(var disaster:disasters)for(var entity:entities)disaster.steer(entity);
             for (LivingThing entity : entities) { entity.update(STEP); }
             for (LivingThing entity : entities) { entity.applyMovement(terrain, STEP); }
             for (LivingThing entity : entities) { entity.resolveActions(grid,events,(steps+1)*STEP); }
-            for (LivingThing entity : entities) {
-                if (!entity.isAlive()) {
-                    events.publish(new com.ecosphere.event.SimEvent(com.ecosphere.event.SimEvent.Type.DIED,
-                            (steps+1)*STEP,entity.id(),entity.species(),entity.deathCause(),0));
-                }
-                if (entity.isAlive()) { grid.update(entity); } else { grid.remove(entity); }
-            }
-            entities.removeIf(entity -> !entity.isAlive());
+            collectDead();
+            for(var entity:entities)grid.update(entity);
             for (LivingThing parent : List.copyOf(entities)) {
-                if (parent.canReproduce()) {
+                if (parent.environmentAllowsReproduction() && parent.canReproduce()) {
                     if (random.nextDouble()<parent.config().reproductionChance()) { parent.reproduce(); }
                     else { parent.deferReproduction(); }
                 }
@@ -180,6 +190,47 @@ public final class Simulation {
     public void setSpeed(double speed) {
         if (!Double.isFinite(speed) || speed <= 0 || speed > 64) { throw new IllegalArgumentException("Speed must be in (0,64]"); }
         this.speed = speed;
+    }
+    /** Disaster overrides take precedence over forced weather; newest applicable command wins. */
+    public WeatherType weatherAt(double x,double y) {
+        if(!Double.isFinite(x)||!Double.isFinite(y)||x<0||y<0||x>=4096||y>=4096)throw new IllegalArgumentException("Outside world");
+        long key=((long)(int)Math.floor(x)<<32)|((int)Math.floor(y)&0xffffffffL);
+        var biome=weatherBiomes.get(key);
+        if(biome==null) {
+            biome=terrain.tileAt((int)x,(int)y).biome();
+            if(weatherBiomes.size()>=WEATHER_BIOME_CACHE_SIZE)weatherBiomes.clear();
+            weatherBiomes.put(key,biome);
+        }
+        for(int i=disasters.size()-1;i>=0;i--) {
+            var override=disasters.get(i).weatherOverride(biome);
+            if(override.isPresent())return override.get();
+        }
+        return weather.at(x,y,biome);
+    }
+    /** Null restores the natural deterministic regional cycle; changing weather consumes no randomness. */
+    public void forceWeather(WeatherType type) { weather.force(type); }
+    public java.util.Optional<WeatherType> forcedWeather() { return weather.forced(); }
+    public List<com.ecosphere.sim.disaster.Disaster> activeDisasters() { return List.copyOf(disasters); }
+    public double eventTime() { return eventTime; }
+    public void triggerDisaster(com.ecosphere.sim.disaster.Disaster disaster) {
+        Objects.requireNonNull(disaster);
+        if(disaster.simulation()!=this)throw new IllegalArgumentException("Disaster belongs to a different simulation");
+        eventTime=time();disaster.start();
+        if(!disaster.isFinished())disasters.add(disaster);
+        collectDead();
+    }
+    /** Returns seeded sampling order without exposing the random generator or the owned entity list. */
+    public List<LivingThing> randomizedDisasterTargets(SpeciesType type) {
+        var targets=new ArrayList<>(entities.stream().filter(e->e.isAlive()&&e.species()==type).toList());
+        Collections.shuffle(targets,disasterRandom);return List.copyOf(targets);
+    }
+    private void collectDead() {
+        for(var entity:entities)if(!entity.isAlive()) {
+            events.publish(new com.ecosphere.event.SimEvent(com.ecosphere.event.SimEvent.Type.DIED,
+                    eventTime,entity.id(),entity.species(),entity.deathCause(),0));
+            grid.remove(entity);
+        }
+        entities.removeIf(entity->!entity.isAlive());
     }
     public void togglePause() { paused = !paused; }
     public boolean isPaused() { return paused; }

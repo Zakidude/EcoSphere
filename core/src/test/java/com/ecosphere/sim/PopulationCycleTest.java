@@ -28,7 +28,7 @@ class PopulationCycleTest {
                 assertTrue(sim.counts().get(event.species())>0,"Extinction: "+event.species()+" at "+event.time());
             }
         });
-        System.out.println("Seed 42 population: Minute | Deer | Rabbit | Wolf | Fox | Grass | Tree");
+        System.out.println("Seed 42 population with default regional weather: Minute | Deer | Rabbit | Wolf | Fox | Grass | Tree");
         print(0,sim);
         for(int minute=1;minute<=10;minute++) {
             sim.advance(60);

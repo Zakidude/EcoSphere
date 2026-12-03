@@ -9,6 +9,7 @@ import java.util.Set;
 public abstract class LivingThing implements Reproducible {
     private final com.ecosphere.species.SpeciesConfig config;
     private DeathCause deathCause;
+    private com.ecosphere.sim.WeatherEffects weather = com.ecosphere.sim.WeatherType.CLEAR.effects();
     private boolean baby;
     private double reproductionCooldown;
     private java.util.function.Supplier<LivingThing> offspringFactory;
@@ -62,6 +63,13 @@ public abstract class LivingThing implements Reproducible {
     }
 
     protected abstract void onUpdate(double dt);
+    /** Simulation supplies one regional environment before lifecycle and movement updates. */
+    public final void applyWeather(com.ecosphere.sim.WeatherType type) { weather=Objects.requireNonNull(type).effects(); }
+    protected final com.ecosphere.sim.WeatherEffects weatherEffects() { return weather; }
+    /** Default hazard response; stationary plants specialize this without type dispatch. */
+    public void exposeToFire() { }
+    public void fleeFrom(double x,double y) { }
+    public boolean environmentAllowsReproduction() { return true; }
 
     protected final void setPosition(double x, double y) {
         if (!Double.isFinite(x) || !Double.isFinite(y)) { throw new IllegalArgumentException("Position must be finite"); }

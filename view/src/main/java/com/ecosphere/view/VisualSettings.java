@@ -54,6 +54,18 @@ public final class VisualSettings extends InputAdapter {
     public int dayColor() { return 0xffffff; }
     public int duskColor() { return 0xeba180; }
     public int nightColor() { return 0x526ba3; }
+    public int weatherColumns() { return 12; }
+    public int weatherRows() { return 8; }
+    public float weatherFadeRate() { return 2.5f; }
+    public int weatherParticleLimit() { return quality==Quality.HIGH ? 640 : 240; }
+    public int fireParticleBudget() { return quality==Quality.HIGH ? 160 : 60; }
+    public int maxVisualFires() { return 16; }
+    public float stormTintAlpha() { return .24f; }
+    public float droughtTintAlpha() { return .13f; }
+    public float lightningPeriod() { return 6.5f; }
+    public float lightningDuration() { return .13f; }
+    public float rainSpeed() { return 1.1f; }
+    public float snowSpeed() { return .12f; }
     @Override public boolean keyDown(int keycode) {
         if(keycode==Input.Keys.N) { lighting=!lighting;return true; }
         if(keycode==Input.Keys.F3) { quality=quality==Quality.HIGH ? Quality.LOW : Quality.HIGH;return true; }

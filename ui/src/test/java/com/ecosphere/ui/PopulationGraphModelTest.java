@@ -38,4 +38,14 @@ class PopulationGraphModelTest {
         Simulation sim=simulation();var model=new PopulationGraphModel(sim);var before=model.data();model.close();
         sim.spawn(SpeciesType.RABBIT,100,100);assertSame(before,model.data());
     }
+    @Test void disasterCommandsInvalidatePausedGraphAndMarkersFollowTheVisibleTimeWindow() {
+        Simulation sim=simulation();
+        try(var model=new PopulationGraphModel(sim)) {
+            assertTrue(model.data().disasters().isEmpty());
+            sim.togglePause();sim.triggerDisaster(new com.ecosphere.sim.disaster.Meteor(sim,100,100));
+            assertEquals(1,model.data().disasters().size());assertEquals("Meteor",model.data().disasters().getFirst().disasterName());
+            assertThrows(UnsupportedOperationException.class,()->model.data().disasters().clear());
+            sim.togglePause();sim.advance(601);assertTrue(model.data().disasters().isEmpty());
+        }
+    }
 }

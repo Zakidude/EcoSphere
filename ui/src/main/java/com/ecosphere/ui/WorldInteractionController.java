@@ -5,13 +5,14 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.utils.Disposable;
 import com.ecosphere.entity.LivingThing;
 import com.ecosphere.sim.Simulation;
+import com.ecosphere.sim.disaster.*;
 import com.ecosphere.species.SpeciesType;
 import com.ecosphere.view.CameraController;
 import java.util.function.BiPredicate;
 /** Demonstrates encapsulation of selection and map tool commands, separate from Scene2D controls. */
 public final class WorldInteractionController extends InputAdapter implements Disposable {
     /** Demonstrates a closed set of interaction modes. */
-    public enum Tool { SELECT, SPAWN, REMOVE }
+    public enum Tool { SELECT, SPAWN, REMOVE, WILDFIRE, METEOR }
     private final Simulation simulation;
     private final OrthographicCamera camera;
     private final CameraController cameraControls;
@@ -48,6 +49,12 @@ public final class WorldInteractionController extends InputAdapter implements Di
         switch(tool) {
             case SELECT -> { selected=simulation.findNearest(x,y,selectionRadius()).orElse(null);if(selected==null)following=false;message=selected==null ? "No entity here." : "Selected "+selected.species()+" #"+selected.id(); }
             case SPAWN -> message=simulation.spawn(spawnSpecies,x,y).isPresent() ? "Spawned "+spawnSpecies : "Invalid habitat, world edge, or species cap.";
+            case WILDFIRE, METEOR -> {
+                if(x>=0 && y>=0 && x<4096 && y<4096) {
+                    simulation.triggerDisaster(tool==Tool.WILDFIRE ? new Wildfire(simulation,x,y) : new Meteor(simulation,x,y));
+                    String triggered=tool.name();setTool(Tool.SELECT);message=triggered+" triggered.";
+                }
+            }
             case REMOVE -> {
                 var target=simulation.findNearest(x,y,selectionRadius());
                 if(target.isPresent()) { simulation.remove(target.get());if(target.get()==selected)clearSelection();message="Removed "+target.get().species(); }
@@ -65,10 +72,10 @@ public final class WorldInteractionController extends InputAdapter implements Di
             shapes.setColor(1,.88f,.25f,1);shapes.ellipse(x-radius,y-radius*.45f,radius*2,radius*.9f,40);
         }
         int mouseX=Gdx.input.getX(),mouseY=Gdx.input.getY();
-        if(tool==Tool.SPAWN && !blocked.test(mouseX,mouseY)) {
-            double x=worldX(mouseX),y=worldY(mouseY);boolean valid=simulation.canSpawn(spawnSpecies,x,y);
+        if(tool!=Tool.SELECT && tool!=Tool.REMOVE && !blocked.test(mouseX,mouseY)) {
+            double x=worldX(mouseX),y=worldY(mouseY);boolean valid=tool==Tool.SPAWN ? simulation.canSpawn(spawnSpecies,x,y) : x>=0 && y>=0 && x<4096 && y<4096;
             shapes.setColor(valid ? .35f : 1,valid ? .95f : .2f,.3f,1);
-            float radius=(float)selectionRadius();shapes.circle((float)x,(float)y,radius,24);
+            float radius=(float)(tool==Tool.METEOR ? com.ecosphere.sim.WeatherEffects.meteorRadius() : tool==Tool.WILDFIRE ? com.ecosphere.sim.WeatherEffects.fireInitialRadius() : selectionRadius());shapes.circle((float)x,(float)y,radius,24);
             shapes.line((float)x-radius,(float)y,(float)x+radius,(float)y);shapes.line((float)x,(float)y-radius,(float)x,(float)y+radius);
         }
         shapes.end();

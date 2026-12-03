@@ -1,7 +1,7 @@
 # EcoSphere
 
-Milestones 1–9A: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
-smooth camera controls, a minimap, a spatially indexed population cycle, animated creatures, a Scene2D interface, and detailed terrain/day-night visuals.
+Milestones 1–9B: Java 21 / libGDX setup, deterministic terrain, a chunked map viewer,
+smooth camera controls, a minimap, a spatially indexed population cycle, animated creatures, a Scene2D interface, detailed terrain/day-night visuals, regional weather, and disaster controls.
 
 Requires a JDK 21 installation and a desktop with OpenGL support. The Gradle wrapper
 fetches Gradle and dependencies on the first build.
@@ -125,3 +125,46 @@ Measured at 1280x720, seed 42, High quality and the 60 FPS cap after streaming:
 **60.04 FPS at default zoom 1.0; 60.02 FPS at zoom 2.0**. Low also held about 60 FPS.
 See DESIGN.md for the methodology and render-time measurements. Core is unchanged
 from the start of Milestone 9A; all new visual settings live in view/VisualSettings.
+
+
+## Weather and disasters (Milestone 9B)
+
+Natural weather is deterministic for the world seed and simulation time, regional
+by biome within 256-tile areas: rain in grassland/forest, snow in tundra/snow,
+drought in desert/grassland, with occasional storms. Rain accelerates grass energy
+growth; drought stops grass growth/spreading, gradually kills grass and increases
+herbivore energy drain. Snow stops grass growth/spreading, slows animals and raises
+energy drain. Storms reduce vision. Pause and speed apply to all simulation effects.
+
+Open Controls with TAB and **scroll inside the panel** for weather/disaster controls:
+
+- Force weather chooses any state globally; Auto restores natural regional weather.
+- Drought lasts 60 sim seconds in grassland/desert; Blizzard lasts 45 seconds on land.
+- Wildfire and Meteor select a placement tool: left-click the map to trigger it.
+  Wildfire spreads for 35 seconds, kills plants and makes animals flee. Meteor kills
+  all entities within 24 tiles immediately. The tool then returns to Select.
+- Choose a species in the separate plague selector and click Plague to kill a
+  seeded 25% sample of that species (rounded to the nearest whole entity).
+
+Disaster weather overrides forced/natural weather until it ends. Commands can be
+triggered while paused; instant casualties are reflected immediately. There are no
+automatic disasters. These actions permanently affect the current population.
+
+Weather and active disasters appear in Stats; scroll there for all counts and death
+causes. G shows the population graph with labeled orange disaster-start lines.
+UI/minimap clicks are captured. No new hotkeys are needed; H lists all controls.
+Rain/snow, storm flashes, drought tint and fire/smoke fade smoothly. F3 also reduces
+the total particle budget from 640 (High) to 240 (Low). Cosmetics continue while
+paused without advancing weather transitions, fire damage or simulation time.
+
+The default-weather seed-42 ten-minute survival test passes for every species;
+DESIGN.md contains its full minute-by-minute table. At 1280x720, High quality and
+default zoom, local capped measurements were **58.82 FPS in heavy rain** and
+**59.96 FPS during wildfire** (60 FPS cap; details and p95 timings in DESIGN.md).
+
+Build and launch remain:
+
+```powershell
+.\gradlew.bat build
+.\gradlew.bat :desktop:run
+```

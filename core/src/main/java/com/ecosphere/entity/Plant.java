@@ -6,7 +6,17 @@ public abstract class Plant extends LivingThing implements Edible {
     private Plant(long id,double x,double y,SpeciesType type,SpeciesConfig c) {
         super(id,x,y,c.maxAge(),c.maxEnergy(),c.maxEnergy()*c.plantInitialEnergyFraction(),c.size(),c.color(),type,c.habitat());
     }
-    @Override protected final void onUpdate(double dt) { gainEnergy(growthRate()*dt); }
+    @Override protected final void onUpdate(double dt) {
+        gainEnergy(growthRate()*(weatherSensitive() ? weatherEffects().grassGrowth() : 1)*dt);
+        if(weatherSensitive() && weatherEffects().grassLoss()>0) {
+            consumeEnergy(weatherEffects().grassLoss()*dt);
+            if(energy()==0)die(DeathCause.DROUGHT);
+        }
+    }
+    protected boolean weatherSensitive() { return false; }
+    @Override public final boolean environmentAllowsReproduction() { return !weatherSensitive() || weatherEffects().grassGrowth()>0; }
+    @Override public final boolean canReproduce() { return environmentAllowsReproduction() && super.canReproduce(); }
+    @Override public final void exposeToFire() { die(DeathCause.WILDFIRE); }
     @Override public final double energyValue() { return isAlive() && providesFood() ? energy() : 0; }
     @Override public final void beEaten() { if(providesFood()) { die(DeathCause.EATEN); } }
     @Override public final java.util.Optional<Edible> edible() {

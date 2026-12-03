@@ -6,8 +6,8 @@ import java.util.function.Consumer;
 /** Demonstrates an Observer adapting immutable history into a bounded live chart window. */
 public final class PopulationGraphModel implements AutoCloseable {
     /** Demonstrates an immutable chart-data projection. */
-    public record Data(List<PopulationTracker.Sample> samples,double start,double end,double maximum) {
-        public Data { samples=List.copyOf(samples); }
+    public record Data(List<PopulationTracker.Sample> samples,double start,double end,double maximum,List<SimEvent> disasters) {
+        public Data { samples=List.copyOf(samples);disasters=List.copyOf(disasters); }
     }
     private final Simulation simulation;
     private final Consumer<SimEvent> listener=event->dirty=true;
@@ -30,7 +30,7 @@ public final class PopulationGraphModel implements AutoCloseable {
         var current=new PopulationTracker.Sample(now,simulation.counts());
         if(!samples.isEmpty() && samples.getLast().time()==now)samples.set(samples.size()-1,current);else samples.add(current);
         for(var sample:samples)for(long count:sample.counts().values())maximum=Math.max(maximum,count);
-        cached=new Data(samples,start,end,Math.ceil(maximum*1.1/10)*10);lastTime=now;dirty=false;return cached;
+        cached=new Data(samples,start,end,Math.ceil(maximum*1.1/10)*10,simulation.populationTracker().disasterStarts().stream().filter(e->e.time()>=start && e.time()<=end).toList());lastTime=now;dirty=false;return cached;
     }
     @Override public void close() { simulation.events().unsubscribe(listener); }
 }
