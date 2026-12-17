@@ -1,5 +1,7 @@
 # EcoSphere: project overview
 
+**GitHub:** [github.com/Zakidude/EcoSphere](https://github.com/Zakidude/EcoSphere)
+
 ## What is EcoSphere?
 
 EcoSphere is a 2D ecosystem simulator built with Java 21 and libGDX. It creates a world with different environments, plants and animals. Organisms interact with one another and respond to changes in their surroundings. The project demonstrates how object-oriented programming can organize a system with many different objects.
@@ -50,3 +52,19 @@ These locations are inside **core/src/main/java/com/ecosphere/**. Each other mod
 The simulation advances in fixed steps on its own thread. It updates organisms and environmental systems, then provides a read-only snapshot for the interface and renderer. This keeps the world rules separate from drawing. Saved worlds preserve the seed and simulation state so the ecosystem can continue later.
 
 Java provides the classes, interfaces and simulation logic. libGDX provides graphics and interface tools. Gradle builds the modules, and JUnit tests check the simulation. EcoSphere is an educational ecosystem model designed to demonstrate software concepts and organism interactions.
+
+<!-- pagebreak -->
+
+# A look at EcoSphere
+
+![World view with the population graph, controls and minimap](screenshots/overview-world.png)
+
+World view with the population graph, controls and minimap.
+
+![Day/night lighting](screenshots/overview-night.png)
+
+Day/night lighting.
+
+![Wildfire and smoke effects](screenshots/overview-wildfire.png)
+
+Wildfire and smoke effects.

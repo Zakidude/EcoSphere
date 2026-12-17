@@ -30,7 +30,7 @@ immediately usable. Stop the tour before manual navigation or following. The tou
 continues while the simulation is paused. Leave LOD off for camera-independent replay.
 G toggles the graph, H lists keys, and N/F3 compare lighting and quality.
 
-For a brief explanation of the project, read [the two-page overview](docs/PROJECT_OVERVIEW.md)
+For a brief explanation of the project, read [the project overview](docs/PROJECT_OVERVIEW.md)
 ([PDF](docs/EcoSphere_Project_Overview.pdf), [Word](docs/EcoSphere_Project_Overview.docx)).
 It explains the ecosystem, modules, and OOP concepts with their code locations.
 
