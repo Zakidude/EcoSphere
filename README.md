@@ -30,9 +30,9 @@ immediately usable. Stop the tour before manual navigation or following. The tou
 continues while the simulation is paused. Leave LOD off for camera-independent replay.
 G toggles the graph, H lists keys, and N/F3 compare lighting and quality.
 
-For the OOP presentation, start with [the simple three-page guide](docs/TEAM_DEMO_GUIDE.md)
-([PDF](docs/EcoSphere_OOP_Guide.pdf), [Word](docs/EcoSphere_OOP_Guide.docx)). It maps
-the modules and five OOP concepts to the exact source files and methods to show.
+For a brief explanation of the project, read [the two-page overview](docs/PROJECT_OVERVIEW.md)
+([PDF](docs/EcoSphere_Project_Overview.pdf), [Word](docs/EcoSphere_Project_Overview.docx)).
+It explains the ecosystem, modules, and OOP concepts with their code locations.
 
 See [the five-minute script](docs/DEMO_SCRIPT.md), [viewer Q&A](docs/QA.md), and
 [the source-linked OOP/pattern guide](DESIGN.md#final-presentation-guide-milestone-11).
