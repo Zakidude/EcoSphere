@@ -12,7 +12,9 @@ import java.util.*;
 
 /** Demonstrates composition of atlas animation, Observer presentation state, and SpriteBatch drawing. */
 public final class AnimatedEntityRenderer extends InputAdapter implements Disposable {
-    private static final float DOT_ZOOM=1.4f;
+    private final SocialDebugRenderer socialDebug=new SocialDebugRenderer();
+    public void acceptSnapshot(com.ecosphere.sim.SaveData data) { model.acceptSnapshot(data.entities());socialDebug.acceptSnapshot(data); }
+    private final VisualSettings settings;
     /** Encapsulates a depth-sorted draw command shared by creature and decoration presentations. */
     private record DepthItem(double y,long id,Runnable draw) { }
     private final SpriteSheetLoader sprites=new SpriteSheetLoader();
@@ -21,14 +23,17 @@ public final class AnimatedEntityRenderer extends InputAdapter implements Dispos
     private final EntityAnimationModel model;
     private boolean effects=true;
     public AnimatedEntityRenderer(Simulation simulation) {
-        this.simulation=simulation;
+        this(simulation,new VisualSettings());
+    }
+    public AnimatedEntityRenderer(Simulation simulation,VisualSettings settings) {
+        this.simulation=simulation;this.settings=settings;
         model=new EntityAnimationModel(simulation,species->sprites.animation(species,AnimalState.DEAD).getAnimationDuration());
     }
     public void render(OrthographicCamera camera,float realDelta,DecorationLayer decorations,DayNightLighting.Light light) {
         float animationDelta=simulation.isPaused() ? 0 : (float)(realDelta*simulation.speed());
         var frames=model.frames(simulation.interpolationAlpha(),animationDelta,realDelta);
         frames.removeIf(frame->!camera.frustum.boundsInFrustum((float)frame.x(),(float)frame.y(),0,
-                (float)frame.size()*2.5f,(float)frame.size()*2.5f,0));
+                (float)frame.size()*settings.entityScale(frame.species())*2.5f,(float)frame.size()*settings.entityScale(frame.species())*2.5f,0));
         var items=new ArrayList<DepthItem>();
         for(var frame:frames)items.add(new DepthItem(frame.y(),frame.id(),()->draw(camera,frame,light)));
         for(var prop:decorations.visible(camera))items.add(new DepthItem(prop.y(),-prop.id()-1,()->decorations.draw(batch,prop,light)));
@@ -38,13 +43,14 @@ public final class AnimatedEntityRenderer extends InputAdapter implements Dispos
         try {
             for(var item:items) { item.draw().run(); }
         } finally { batch.setColor(1,1,1,1); batch.end(); }
+        socialDebug.render(camera);
     }
     private void draw(OrthographicCamera camera,EntityAnimationModel.Frame frame,DayNightLighting.Light light) {
-        float x=(float)frame.x(),y=(float)frame.y(),size=(float)frame.size();
-        if(camera.zoom>=DOT_ZOOM) {
+        float x=(float)frame.x(),y=(float)frame.y(),size=(float)frame.size()*settings.entityScale(frame.species());
+        if(camera.zoom>=settings.dotZoom()) {
             int color=frame.color();
             batch.setColor(((color>>16)&255)/255f*light.entityRed(),((color>>8)&255)/255f*light.entityGreen(),(color&255)/255f*light.entityBlue(),frame.opacity());
-            float diameter=Math.max(size*.65f,2*camera.viewportHeight*camera.zoom/Gdx.graphics.getHeight());
+            float diameter=Math.max(size*.65f,settings.minimumDotPixels()*camera.viewportHeight*camera.zoom/Gdx.graphics.getHeight());
             batch.draw(sprites.utility("dot"),x-diameter/2,y-diameter/2,diameter,diameter);
             return;
         }
@@ -66,6 +72,8 @@ public final class AnimatedEntityRenderer extends InputAdapter implements Dispos
             List<PlaceholderSprites.Icon> icons=new ArrayList<>(3);
             if(frame.state()==AnimalState.HUNTING) { icons.add(PlaceholderSprites.Icon.HUNTING); }
             if(frame.state()==AnimalState.FLEEING) { icons.add(PlaceholderSprites.Icon.FLEEING); }
+            if(frame.state()==AnimalState.SLEEPING) { icons.add(PlaceholderSprites.Icon.SLEEPING); }
+            if(frame.state()==AnimalState.DRINKING) { icons.add(PlaceholderSprites.Icon.DRINKING); }
             if(frame.hungry()) { icons.add(PlaceholderSprites.Icon.HUNGRY); }
             if(frame.state()==AnimalState.EATING) { icons.add(PlaceholderSprites.Icon.EATING); }
             if(frame.baby()) { icons.add(PlaceholderSprites.Icon.BABY); }
@@ -73,14 +81,15 @@ public final class AnimatedEntityRenderer extends InputAdapter implements Dispos
             batch.setColor(1,1,1,iconAlpha*frame.opacity());
             for(int i=0;i<icons.size();i++) {
                 batch.draw(sprites.utility("icon/"+icons.get(i).name().toLowerCase(Locale.ROOT)),
-                        x+(i-icons.size()/2f)*iconSize,y+height*.85f+bob,iconSize,iconSize);
+                        x+(i-icons.size()/2f)*iconSize,y+height*(frame.state()==AnimalState.SLEEPING?.28f:.85f)+bob,iconSize,iconSize);
             }
         }
     }
     public static float iconOpacity(float zoom) { return Math.clamp((1.1f-zoom)/.55f,0,1); }
     @Override public boolean keyDown(int keycode) {
+        if(keycode==Input.Keys.V){socialDebug.toggle();return true;}
         if(keycode!=Input.Keys.T) { return false; }
         effects=!effects; return true;
     }
-    @Override public void dispose() { model.close(); batch.dispose(); sprites.dispose(); }
+    @Override public void dispose() { model.close(); batch.dispose(); sprites.dispose();socialDebug.dispose(); }
 }

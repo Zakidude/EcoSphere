@@ -45,6 +45,21 @@ class TerrainGeneratorTest {
         assertThrows(NullPointerException.class, () -> new TerrainGenerator(42, null));
     }
 
+    @Test void memoizationEvictionAndConcurrentReadersDoNotChangeTiles() throws Exception {
+        var generator=new TerrainGenerator(42);var expected=generator.tileAt(12,-9);assertSame(expected,generator.tileAt(12,-9));
+        for(int i=0;i<100000;i++)generator.tileAt(i,i*-3);
+        assertEquals(expected,generator.tileAt(12,-9));
+        try(var executor=java.util.concurrent.Executors.newFixedThreadPool(3)) {
+            var jobs=new java.util.ArrayList<java.util.concurrent.Future<Tile>>();
+            for(int i=0;i<12;i++)jobs.add(executor.submit(()->{for(int j=0;j<100;j++)generator.tileAt(j,-j);return generator.tileAt(12,-9);}));
+            for(var job:jobs)assertEquals(expected,job.get());
+        }
+    }
+    @Test void arbitraryInjectedStrategiesRetainTheirSamplingContract() {
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        var generator=new TerrainGenerator((x,y)->calls.getAndIncrement()%2==0?-.2:.2,(x,y)->0,(x,y)->0,(e,m,t)->Biome.GRASSLAND);
+        assertNotEquals(generator.tileAt(1,1).elevation(),generator.tileAt(1,1).elevation());
+    }
     @ParameterizedTest(name = "seed {0}: target bands expanded by {1} percentage points")
     @CsvSource({"42, 0", "7, 4", "1234, 4"})
     void biomeSharesStayWithinBandsInTwoThousandSquareArea(long seed, double tolerance) {

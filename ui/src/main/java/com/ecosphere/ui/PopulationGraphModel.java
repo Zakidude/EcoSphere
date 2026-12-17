@@ -7,6 +7,9 @@ import java.util.function.Consumer;
 public final class PopulationGraphModel implements AutoCloseable {
     /** Demonstrates an immutable chart-data projection. */
     public record Data(List<PopulationTracker.Sample> samples,double start,double end,double maximum,List<SimEvent> disasters) {
+        public double maximumFor(java.util.Set<com.ecosphere.species.SpeciesType> types) {
+            long max=0;for(var sample:samples)for(var type:types)max=Math.max(max,sample.counts().get(type));return Math.max(1,Math.ceil(max*1.1));
+        }
         public Data { samples=List.copyOf(samples);disasters=List.copyOf(disasters); }
     }
     private final Simulation simulation;

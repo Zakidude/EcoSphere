@@ -26,6 +26,8 @@ public final class EntityFactory {
     private static LivingThing construct(SpeciesType type,long id,double x,double y) {
         return switch(type) {
             case DEER -> new Deer(id,x,y);case RABBIT -> new Rabbit(id,x,y);case WOLF -> new Wolf(id,x,y);
+            case VULTURE -> new Vulture(id,x,y);case CAMEL -> new Camel(id,x,y);case GOAT -> new Goat(id,x,y);
+            case POLAR_BEAR -> new PolarBear(id,x,y);case SHRUB -> new Shrub(id,x,y);
             case FOX -> new Fox(id,x,y);case GRASS -> new Grass(id,x,y);case TREE -> new Tree(id,x,y);
         };
     }

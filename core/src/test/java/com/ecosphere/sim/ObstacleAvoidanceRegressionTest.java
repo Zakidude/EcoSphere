@@ -11,13 +11,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class ObstacleAvoidanceRegressionTest {
     @Test void lakeAndMountainChaseHasAlmostNoStuckAnimalsOver2000Ticks() { runScenario(); }
     @Test void sameSeedsProduceIdenticalNavigationAndRecoveryMemory() { assertEquals(runScenario(),runScenario()); }
+    private List<com.ecosphere.behavior.BehaviorKind> navigationProfile(Animal animal) {
+        // Sleep is deliberate inactivity; this regression isolates obstacle navigation, not rest scheduling.
+        return animal.config().behaviorOrder().stream().filter(kind->kind!=com.ecosphere.behavior.BehaviorKind.SLEEP).toList();
+    }
     private List<SaveData.EntityData> runScenario() {
         var terrain=new TerrainGenerator((x,y)->
             (y>=105&&y<=108&&x>=80&&x<=115)||(x>=110&&x<=112&&y>=105&&y<=115) ? -1 :
             y>=110&&y<=113&&x>=80&&x<=110 ? 1 : 0,
             (x,y)->0,(x,y)->0,(e,m,t)->e<.35?Biome.OCEAN:e>.85?Biome.MOUNTAIN:Biome.GRASSLAND);
         var rabbit=new Rabbit(1,109.5,109.5);var wolf=new Wolf(2,104,100);
-        rabbit.configureBehavior(new Random(42));wolf.configureBehavior(new Random(7));wolf.consumeEnergy(70);
+        rabbit.setBehavior(com.ecosphere.behavior.BehaviorProfiles.create(rabbit,new Random(42),navigationProfile(rabbit)));
+        wolf.setBehavior(com.ecosphere.behavior.BehaviorProfiles.create(wolf,new Random(7),navigationProfile(wolf)));wolf.consumeEnergy(70);
         Animal[] animals={rabbit,wolf};var grid=new SpatialGrid();for(var a:animals)grid.insert(a);
         double[] startX={rabbit.x(),wolf.x()},startY={rabbit.y(),wolf.y()};boolean[] eligible={true,true};
         Set<Long> stuck=new HashSet<>();int stuckWindows=0;double[] furthest={0,0};double[] initialX=startX.clone(),initialY=startY.clone();

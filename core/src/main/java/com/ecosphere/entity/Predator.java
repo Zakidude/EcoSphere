@@ -4,8 +4,5 @@ import com.ecosphere.species.SpeciesType;
 public abstract class Predator extends Animal {
     protected Predator(long id,double x,double y,SpeciesType type) { super(id,x,y,type); }
     @Override public final DietType diet() { return DietType.ANIMALS; }
-    @Override protected final com.ecosphere.behavior.BehaviorStrategy defaultBehavior(java.util.Random random) {
-        return new com.ecosphere.behavior.PriorityBehavior(java.util.List.of(
-                new com.ecosphere.behavior.HuntBehavior(), new com.ecosphere.behavior.WanderBehavior(random)));
-    }
+    @Override public final com.ecosphere.behavior.BehaviorStrategy foodBehavior() { return new com.ecosphere.behavior.HuntBehavior(); }
 }

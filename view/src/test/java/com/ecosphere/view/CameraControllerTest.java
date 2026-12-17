@@ -39,6 +39,13 @@ class CameraControllerTest {
     void restore() { Gdx.input = previous; }
 
     @Test
+    void defaultViewRestoresTheOriginalThreeHundredTwentyByOneHundredEightyTiles() {
+        assertEquals(180,camera.viewportHeight);
+        assertEquals(320,camera.viewportWidth,.001);
+        assertEquals(1,camera.zoom);
+    }
+
+    @Test
     void panAcceleratesAndDampsAtEquivalentFrameRates() {
         pressed.add(Input.Keys.D);
         controls.update(1f);
@@ -106,8 +113,8 @@ class CameraControllerTest {
             assertTrue(controls.touchDown(500, 300, 0, button));
             assertFalse(controls.touchDragged(550, 340, 1));
             assertTrue(controls.touchDragged(540, 340, 0));
-            assertEquals(2038, camera.position.x, 0.001);
-            assertEquals(2058, camera.position.y, 0.001);
+            assertEquals(2048 - 40 * camera.viewportWidth / 1280, camera.position.x, 0.001);
+            assertEquals(2048 + 40 * camera.viewportHeight / 720, camera.position.y, 0.001);
             assertTrue(controls.touchUp(540, 340, 0, button));
             assertFalse(controls.touchDragged(600, 400, 0));
         }
@@ -129,7 +136,7 @@ class CameraControllerTest {
             input.keyDown(Input.Keys.M);
             assertTrue(input.touchDown(1164, 604, 0, Input.Buttons.RIGHT)); // Hidden: world drag.
             input.touchDragged(1204, 604, 0);
-            assertEquals(2038, camera.position.x, 0.001);
+            assertEquals(2048 - 40 * camera.viewportWidth / 1280, camera.position.x, 0.001);
             input.touchUp(1204, 604, 0, Input.Buttons.RIGHT);
         } finally { minimap.dispose(); }
     }

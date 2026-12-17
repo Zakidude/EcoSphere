@@ -22,7 +22,8 @@ tasks.register('terrainPreview', JavaExec) {
 
 application {
     mainClass = 'com.ecosphere.desktop.DesktopLauncher'
+    applicationDefaultJvmArgs = ['-XX:CICompilerCount=2']
     if (System.getProperty('os.name').toLowerCase().contains('mac')) {
-        applicationDefaultJvmArgs = ['-XstartOnFirstThread']
+        applicationDefaultJvmArgs += ['-XstartOnFirstThread']
     }
 }

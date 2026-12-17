@@ -37,7 +37,7 @@
     from seed. UI camera, selection and cosmetic animation are not causal save data.
 17. **Can a tick snapshot be saved directly?** No. Presentation transfers use
     placeholder RNG/strategy data for efficiency. SaveService captures a full Memento
-    from the owner via the command queue; format 3 migrates formats 1 and 2.
+    from the owner via the command queue; format 6 migrates supported formats 1–5.
 18. **What prevents races and leaked workers?** One worker owns mutable simulation;
     queued commands and immutable publications cross the boundary. Load/new-world/
     exit stop and join workers. View resources remain render-thread-owned.
@@ -48,4 +48,5 @@
 20. **Is this a scientifically calibrated ecosystem?** No. It demonstrates OOP,
     procedural worlds and population interactions with explicitly tuned game rules.
     Seed-42 survival tests validate that chosen scenario, not ecological realism or
-    survival under arbitrary disasters. Lineage and evolutionary genetics are untracked.
+    survival under arbitrary disasters. Parent IDs and child counts track basic lineage;
+    evolutionary genetics are not modeled.

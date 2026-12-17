@@ -1,0 +1,23 @@
+package com.ecosphere.sim;
+import com.ecosphere.entity.*;import com.ecosphere.species.*;import com.ecosphere.behavior.*;import com.ecosphere.gen.*;import com.ecosphere.world.*;import org.junit.jupiter.api.*;import static org.junit.jupiter.api.Assertions.*;
+/** Tests State schedules, Edible ecology, flight and deterministic ecological Mementos. */
+class SeasonsAndCarcassesTest {
+ @Test void carrionLookupKeepsRadiusBoundaryIdTiesAndSkipsConsumedBodies(){
+  var ecology=new CarcassSystem();
+  var first=ecology.leave(new Rabbit(1,100,105));
+  var second=ecology.leave(new Rabbit(2,105,100));
+  var outside=ecology.leave(new Rabbit(3,110,100));
+  assertEquals(first,ecology.nearest(100,100,5).orElseThrow());
+  assertTrue(ecology.nearest(100,100,4).isEmpty());
+  first.beEaten();assertEquals(second,ecology.nearest(100,100,5).orElseThrow());
+  second.beEaten();assertTrue(ecology.nearest(100,100,5).isEmpty());
+  assertEquals(outside,ecology.nearest(100,100,10).orElseThrow());
+ }
+ @org.junit.jupiter.api.io.TempDir java.nio.file.Path folder;
+ @Test void scheduleAndWinterSuppression(){var system=new SeasonSystem();assertEquals(Season.SPRING,system.at(0));assertEquals(Season.SUMMER,system.at(360));assertEquals(Season.WINTER,system.at(1080));WorldClock.getInstance().setTime(1080);var grass=new Grass(1,100,100);double before=grass.energy();grass.update(10);assertEquals(before,grass.energy());assertFalse(grass.environmentAllowsReproduction());WorldClock.getInstance().setTime(0);}
+ @Test void deathCreatesCappedEdibleBodiesAndNutrientsAfterRot(){var sim=new Simulation(42);var a=(Animal)sim.spawn(SpeciesType.RABBIT,2048,2048).orElseThrow();a.die(DeathCause.STARVATION);assertEquals(1,sim.carcasses().size());assertTrue(sim.carcasses().getFirst().energyValue()>0);var system=new CarcassSystem();system.leave(new Rabbit(1,100,100));var terrain=new TerrainGenerator(42);system.update(400,terrain,SeasonEffects.forSeason(Season.SUMMER));assertTrue(system.bodies().isEmpty());assertTrue(system.nutrientsAt(100,100)>0);for(int i=0;i<300;i++)system.leave(new Rabbit(i+1,100,100));assertEquals(SeasonEffects.carcassCap(),system.bodies().size());}
+ @Test void scavengerConsumesCarrionAndFliesAcrossForbiddenTerrain(){var sim=new Simulation(42);var prey=(Animal)sim.spawn(SpeciesType.RABBIT,2048,2048).orElseThrow();prey.die();var v=(Animal)sim.spawn(SpeciesType.VULTURE,2048,2048).orElseThrow();v.consumeEnergy(150);v.setBehavior(new ScavengeBehavior());v.prepareMovement(sim.spatialGrid(),.05);double before=v.energy();v.resolveActions(sim.spatialGrid(),sim.events(),0);assertTrue(v.energy()>before);assertEquals(0,sim.carcasses().getFirst().energyValue());var ocean=new TerrainGenerator((x,y)->0,(x,y)->0,(x,y)->0,(e,m,t)->Biome.OCEAN);assertTrue(v.canTraverse(ocean,1,1));assertTrue(v.preyTypes().isEmpty());}
+ @Test void ecologyAndSeasonContinueExactlyAcrossJsonLoad() throws Exception {var sim=new Simulation(42);sim.spawn(SpeciesType.RABBIT,2048,2048).orElseThrow().die();sim.advance(359.95);sim.remove(sim.spawn(SpeciesType.RABBIT,2048,2048).orElseThrow());var service=new SaveService(folder);service.save(1,sim);var copy=service.load(1);sim.advance(4);copy.advance(4);assertEquals(sim.snapshot("2026-12-04T00:00:00Z"),copy.snapshot("2026-12-04T00:00:00Z"));assertEquals(sim.season(),copy.season());assertTrue(SpeciesConfig.forType(SpeciesType.WOLF).behaviorOrder().indexOf(BehaviorKind.SCAVENGE)<SpeciesConfig.forType(SpeciesType.WOLF).behaviorOrder().indexOf(BehaviorKind.DRINK));}
+ @Test void rottingBodiesActuallyBoostGrassAndNutrientsRestore(){var t=new TerrainGenerator((x,y)->0,(x,y)->0,(x,y)->0,(e,m,h)->Biome.GRASSLAND);var a=new Simulation(t,new ChunkManager(t),new java.util.Random(42));var b=new Simulation(t,new ChunkManager(t),new java.util.Random(42));a.forceWeather(WeatherType.CLEAR);b.forceWeather(WeatherType.CLEAR);var ga=a.spawn(SpeciesType.GRASS,100,100).orElseThrow();var gb=b.spawn(SpeciesType.GRASS,100,100).orElseThrow();a.spawn(SpeciesType.RABBIT,100,100).orElseThrow().die();a.advance(.5);b.advance(.5);assertTrue(ga.energy()>gb.energy());var ecology=new CarcassSystem();ecology.leave(new Rabbit(1,100,100));ecology.update(500,t,SeasonEffects.forSeason(Season.SUMMER));assertEquals(ecology.snapshot(),CarcassSystem.restore(ecology.snapshot()).snapshot());}
+ @Test void forcedWeatherStillOverridesWinterSnow(){var sim=new Simulation(42);sim.advance(1080);sim.forceWeather(WeatherType.CLEAR);assertEquals(Season.WINTER,sim.season());assertEquals(WeatherType.CLEAR,sim.weatherAt(2048,2048));var grass=sim.spawn(SpeciesType.GRASS,2048,2048).orElseThrow();double energy=grass.energy();sim.advance(1);assertEquals(energy,grass.energy());}
+}

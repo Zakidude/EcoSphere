@@ -26,13 +26,19 @@ class MovementBehaviorTest {
         assertEquals(Set.of(SpeciesType.RABBIT), near.preyTypes());
         assertThrows(UnsupportedOperationException.class, () -> seen.predators().clear());
     }
+    @Test void reusedPerceptionRefreshesWithoutLeakingOrDuplicatingOldResults() {
+        var rabbit=new Rabbit(1,100,100);var wolf=new Wolf(2,105,100);var grid=new SpatialGrid();grid.insert(rabbit);grid.insert(wolf);
+        var perception=new Perception(rabbit,grid);assertEquals(List.of(wolf),perception.predators());
+        wolf.moveTo(300,300);grid.update(wolf);perception.refresh(rabbit,grid);assertTrue(perception.predators().isEmpty());
+        wolf.moveTo(101,100);grid.update(wolf);perception.refresh(rabbit,grid);perception.refresh(rabbit,grid);assertEquals(List.of(wolf),perception.predators());
+    }
     @Test void herbivoreFleesAndRuntimeSwapChangesDirection() {
         Rabbit rabbit = new Rabbit(1, 100, 100); Wolf wolf = new Wolf(2, 105, 100);
         SpatialGrid grid = new SpatialGrid(); grid.insert(rabbit); grid.insert(wolf);
         rabbit.configureBehavior(new Random(42));
         rabbit.prepareMovement(grid, .05); rabbit.applyMovement(land(), .05);
         assertTrue(rabbit.x() < 100);
-        assertEquals(100 - rabbit.speed() * 1.5 * .05, rabbit.x(), 1e-9);
+        assertEquals(100 - rabbit.speed() * rabbit.config().fleeFactor() * .05, rabbit.x(), 1e-9);
         double previous = rabbit.x();
         rabbit.setBehavior((self, seen, dt) -> new Steering(1, 0, 1));
         rabbit.prepareMovement(grid, .05); rabbit.applyMovement(land(), .05);

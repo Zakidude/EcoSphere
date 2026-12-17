@@ -12,17 +12,17 @@ class EntityFactoryTest {
     @Test
     void createsCorrectSubclassesWithUniqueIdsAndDistinctConfiguration() {
         EntityFactory factory = new EntityFactory();
-        List<Class<?>> classes = List.of(Deer.class, Rabbit.class, Wolf.class, Fox.class, Grass.class, Tree.class);
+        List<Class<?>> classes = List.of(Deer.class, Rabbit.class, Wolf.class, Fox.class, Grass.class, Tree.class, Camel.class, Goat.class, PolarBear.class, Shrub.class, Vulture.class);
         var ids = new HashSet<Long>();
-        var ages = new HashSet<Double>();
+        var configurations = new HashSet<SpeciesConfig>();
         for (SpeciesType type : SpeciesType.values()) {
             LivingThing entity = factory.create(type, 1, 2);
             assertEquals(classes.get(type.ordinal()), entity.getClass());
             assertEquals(type, entity.species());
             assertTrue(ids.add(entity.id()));
-            assertTrue(ages.add(entity.maxAge()));
+            assertTrue(configurations.add(entity.config()),"Each species must have distinct complete stats");
         }
-        assertEquals(6, ids.size());
+        assertEquals(11, ids.size());
         assertThrows(NullPointerException.class, () -> factory.create(null, 0, 0));
     }
 }

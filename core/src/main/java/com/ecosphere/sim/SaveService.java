@@ -65,6 +65,8 @@ public final class SaveService {
             var version=root.getAsJsonObject().get("version");
             if(!version.isJsonPrimitive()||!version.getAsJsonPrimitive().isNumber())throw new IllegalArgumentException("Save version must be an integer");
             int number=version.getAsBigDecimal().intValueExact();
+            if(number<1||number>SaveData.currentVersion())throw new SaveException("Unsupported save version "+number+" (supported: "+SaveData.currentVersion()+")",null);
+            normalizeOptionalFields(root.getAsJsonObject());
             if(number==1) {
                 var object=root.getAsJsonObject();object.addProperty("version",2);
                 var lod=new JsonObject();lod.addProperty("enabled",false);lod.addProperty("x",2048);lod.addProperty("y",2048);lod.addProperty("radius",600);object.add("lod",lod);number=2;
@@ -76,6 +78,36 @@ public final class SaveService {
                 }
                 root.getAsJsonObject().addProperty("version",3);number=3;
             }
+            if(number==3) {
+                var population=root.getAsJsonObject().getAsJsonObject("population");
+                expandSpeciesCounters(population.getAsJsonObject("counts"));
+                for(var sample:population.getAsJsonArray("history"))expandSpeciesCounters(sample.getAsJsonObject().getAsJsonObject("counts"));
+                root.getAsJsonObject().addProperty("version",4);number=4;
+            }
+            if(number==4) {
+                var rootObject=root.getAsJsonObject();rootObject.addProperty("version",5);
+                if(!rootObject.has("social"))rootObject.add("social",gson.toJsonTree(new SaveData.SocialData(1,List.of())));
+                var population=rootObject.getAsJsonObject("population");population.getAsJsonObject("deaths").addProperty("DEHYDRATION",0);
+                for(var entity:rootObject.getAsJsonArray("entities")) {
+                    var item=entity.getAsJsonObject();if(!item.has("parentId"))item.addProperty("parentId",0);if(!item.has("childCount"))item.addProperty("childCount",0);
+                    var animal=item.get("animal");if(animal!=null&&!animal.isJsonNull()) {
+                        var animalObject=animal.getAsJsonObject();if(!animalObject.has("needs"))animalObject.add("needs",gson.toJsonTree(new SaveData.NeedData(0,0,false,0,0,0)));
+                        var behavior=gson.fromJson(animalObject.get("behavior"),SaveData.BehaviorData.class);
+                        if(behavior.type().equals("PRIORITY")&&behavior.children().stream().anyMatch(c->c.type().equals("WANDER"))&&behavior.children().stream().noneMatch(c->c.type().equals("URGENT_DRINK"))) {
+                            var species=com.ecosphere.species.SpeciesType.valueOf(item.get("species").getAsString());
+                            var defaults=new EntityFactory().create(species,0,0).snapshot().animal().behavior();
+                            var upgraded=defaults.children().stream().map(c->behavior.children().stream().filter(old->old.type().equals(c.type())).findFirst().orElse(c)).toList();
+                            animalObject.add("behavior",gson.toJsonTree(new SaveData.BehaviorData("PRIORITY",0,0,0,false,null,upgraded)));
+                        }
+                    }
+                }
+                number=5;
+            }
+            if(number==5){
+                var object=root.getAsJsonObject();object.addProperty("version",6);if(!object.has("ecology")||object.get("ecology").isJsonNull())object.add("ecology",gson.toJsonTree(new SaveData.EcologyData(1,List.of(),List.of())));
+                for(var item:object.getAsJsonArray("entities")){var animal=item.getAsJsonObject().get("animal");if(animal==null||animal.isJsonNull())continue;var behavior=animal.getAsJsonObject().getAsJsonObject("behavior");if(!behavior.get("type").getAsString().equals("PRIORITY"))continue;var children=behavior.getAsJsonArray("children");boolean present=false;for(var child:children)if(child.getAsJsonObject().get("type").getAsString().equals("SCAVENGE"))present=true;if(!present){var updated=new JsonArray();for(var child:children){updated.add(child);String type=child.getAsJsonObject().get("type").getAsString();if(type.equals("HUNT")||type.equals("SEEK_FOOD"))updated.add(gson.toJsonTree(SaveData.BehaviorData.simple("SCAVENGE")));}behavior.add("children",updated);}}
+                var population=object.getAsJsonObject("population");expandSpeciesCounters(population.getAsJsonObject("counts"));for(var sample:population.getAsJsonArray("history"))expandSpeciesCounters(sample.getAsJsonObject().getAsJsonObject("counts"));number=6;
+            }
             if(number!=SaveData.currentVersion())throw new SaveException("Unsupported save version "+number+" (supported: "+SaveData.currentVersion()+")",null);
             validateShape(root,SaveData.class,"save",0);
             SaveData data=gson.fromJson(root,SaveData.class);Instant.parse(data.savedAt());return data;
@@ -83,6 +115,55 @@ public final class SaveService {
         catch(SaveException error) { throw error; }
         catch(IOException error) { throw new SaveException("Could not read save: "+detail(error),error); }
         catch(RuntimeException error) { throw new SaveException("Corrupt save: "+detail(error),error); }
+    }
+    /** Repairs absent optional data before version upgrades; required identity/lifecycle data remains strict. */
+    private void normalizeOptionalFields(JsonObject root) {
+        defaults(root,"savedAt",new JsonPrimitive("2026-01-01T00:00:00Z"));
+        defaults(root,"eventTime",root.get("simTime"));defaults(root,"disasters",new JsonArray());
+        defaults(root,"lod",gson.toJsonTree(new SaveData.LodData(false,2048,2048,600)));
+        defaults(root,"social",gson.toJsonTree(new SaveData.SocialData(1,List.of())));
+        defaults(root,"ecology",gson.toJsonTree(new SaveData.EcologyData(1,List.of(),List.of())));
+        merge(root.getAsJsonObject("lod"),gson.toJsonTree(new SaveData.LodData(false,2048,2048,600)).getAsJsonObject());
+        merge(root.getAsJsonObject("social"),gson.toJsonTree(new SaveData.SocialData(1,List.of())).getAsJsonObject());
+        merge(root.getAsJsonObject("ecology"),gson.toJsonTree(new SaveData.EcologyData(1,List.of(),List.of())).getAsJsonObject());
+        var population=root.getAsJsonObject("population");
+        defaults(population,"history",new JsonArray());defaults(population,"disasterStarts",new JsonArray());defaults(population,"meals",new JsonPrimitive(0));
+        expandSpeciesCounters(population.getAsJsonObject("counts"));
+        var deaths=population.getAsJsonObject("deaths");
+        for(var cause:com.ecosphere.entity.DeathCause.values())defaults(deaths,cause.name(),new JsonPrimitive(0));
+        for(var sample:population.getAsJsonArray("history"))expandSpeciesCounters(sample.getAsJsonObject().getAsJsonObject("counts"));
+        for(var group:root.getAsJsonObject("social").getAsJsonArray("groups"))if(group.isJsonObject()){var g=group.getAsJsonObject();defaults(g,"id",new JsonPrimitive(0));defaults(g,"kind",new JsonPrimitive("NONE"));defaults(g,"leaderId",new JsonPrimitive(0));defaults(g,"members",new JsonArray());}
+        for(var entry:root.getAsJsonArray("entities")) {
+            var e=entry.getAsJsonObject();var type=com.ecosphere.species.SpeciesType.valueOf(e.get("species").getAsString());
+            defaults(e,"previousX",e.get("x"));defaults(e,"previousY",e.get("y"));
+            defaults(e,"parentId",new JsonPrimitive(0));defaults(e,"childCount",new JsonPrimitive(0));
+            defaults(e,"baby",new JsonPrimitive(false));defaults(e,"alive",new JsonPrimitive(true));defaults(e,"deathCause",JsonNull.INSTANCE);
+            defaults(e,"weather",new JsonPrimitive("CLEAR"));defaults(e,"reproductionCooldown",new JsonPrimitive(0));
+            if(!type.isAnimal()){defaults(e,"animal",JsonNull.INSTANCE);continue;}
+            var template=new EntityFactory().create(type,0,0).snapshot().animal();
+            var a=gson.toJsonTree(template).getAsJsonObject();a.add("needs",gson.toJsonTree(new SaveData.NeedData(0,0,false,0,0,0)));
+            a.addProperty("state",e.get("alive").getAsBoolean()?"WANDERING":"DEAD");
+            defaults(e,"animal",a);merge(e.getAsJsonObject("animal"),a);
+            normalizeBehavior(e.getAsJsonObject("animal").getAsJsonObject("behavior"),template.behavior());
+        }
+    }
+    private void normalizeBehavior(JsonObject value,SaveData.BehaviorData profile) {
+        defaults(value,"type",new JsonPrimitive(profile.type()));String type=value.get("type").getAsString();
+        var baseline=switch(type){case "WANDER"->new com.ecosphere.behavior.WanderBehavior(new Random(0)).snapshot();case "MIGRATE"->new com.ecosphere.behavior.MigrateBehavior().snapshot();case "PRIORITY"->profile;default->SaveData.BehaviorData.simple(type);};
+        merge(value,gson.toJsonTree(baseline).getAsJsonObject());
+        if(type.equals("PRIORITY"))for(var child:value.getAsJsonArray("children"))normalizeBehavior(child.getAsJsonObject(),SaveData.BehaviorData.simple("HUNT"));
+    }
+    private static void defaults(JsonObject object,String field,JsonElement value) {
+        if(!object.has(field)||object.get(field).isJsonNull())object.add(field,value==null?JsonNull.INSTANCE:value.deepCopy());
+    }
+    private static void merge(JsonObject object,JsonObject template) {
+        for(var entry:template.entrySet()) {
+            defaults(object,entry.getKey(),entry.getValue());
+            if(entry.getValue().isJsonObject()&&object.get(entry.getKey()).isJsonObject()&&!entry.getKey().equals("behavior"))merge(object.getAsJsonObject(entry.getKey()),entry.getValue().getAsJsonObject());
+        }
+    }
+    private static void expandSpeciesCounters(JsonObject counts) {
+        for(var type:com.ecosphere.species.SpeciesType.values())if(!counts.has(type.name()))counts.addProperty(type.name(),0);
     }
     public List<SlotInfo> slots() {
         var result=new ArrayList<SlotInfo>();

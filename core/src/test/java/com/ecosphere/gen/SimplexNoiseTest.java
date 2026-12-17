@@ -7,6 +7,21 @@ import org.junit.jupiter.api.Test;
 /** Demonstrates interface polymorphism while testing seeded noise invariants. */
 class SimplexNoiseTest {
     @Test
+    void optimizedIndexingPreservesThePreOptimizationNoiseFingerprint() {
+        // Golden digest captured from the 12E binary, covering negative cells and the wide-coordinate fallback.
+        var noise = new SimplexNoise(42);
+        var coordinates = new Random(1234);
+        long fingerprint = 1;
+        for (int i = 0; i < 10_000; i++) {
+            double scale = i % 2 == 0 ? 300 : 1e12;
+            double value = noise.sample((coordinates.nextDouble() - .5) * scale,
+                    (coordinates.nextDouble() - .5) * scale);
+            fingerprint = 31 * fingerprint + Double.doubleToLongBits(value);
+        }
+        assertEquals(3014720980691858789L, fingerprint);
+    }
+
+    @Test
     void deterministicBoundedAndSeedSensitive() {
         NoiseGenerator first = new SimplexNoise(42L);
         NoiseGenerator same = new SimplexNoise(new Random(42L));

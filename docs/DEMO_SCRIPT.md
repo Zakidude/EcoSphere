@@ -1,5 +1,12 @@
 # EcoSphere: five-minute demonstration
 
+Presentation restoration: Inspector and Controls are on the left, Stats on the
+right, and the demo graph starts open below the world. TAB toggles Controls;
+scroll it for disasters, Save/Load and New World. G toggles the Animals/Plants
+chart; tick/snapshot/FPS diagnostics are in the status line. The camera starts at
+(2048,1984), zoom 1, with the original 320x180-tile view. Later species, thirst,
+herds/packs, lineage, seasons and carcasses remain available in these panels.
+
 Run from the repository root in PowerShell:
 
 ```powershell
@@ -25,7 +32,8 @@ wall-clock second: wait for the stated visual cue, and shorten narration if need
 
 1. Press **H**, point to movement/zoom/select controls, then **H** to dismiss help.
    Wheel inward over empty map space; left-click an animal in Select mode. If none
-   is visible, use **TAB**, select Rabbit in the upper species dropdown, click green
+   is visible, show Controls with **TAB** if hidden, select Rabbit in the upper
+   species dropdown, click green
    habitat on the map, then choose Select and click the rabbit.
 2. Point at species, age and energy in the inspector. Press **F** to follow it.
 3. Open [LivingThing.java](../core/src/main/java/com/ecosphere/entity/LivingThing.java),

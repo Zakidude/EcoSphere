@@ -52,12 +52,18 @@ public final class SimplexNoise implements NoiseGenerator {
         double y1 = y0 - stepY + UNSKEW;
         double x2 = x0 - 1 + 2 * UNSKEW;
         double y2 = y0 - 1 + 2 * UNSKEW;
-        int ix = (int) (cellX % 256 + 256) & 255;
-        int iy = (int) (cellY % 256 + 256) & 255;
+        int ix = permutationIndex(cellX);
+        int iy = permutationIndex(cellY);
         double value = 70 * (corner(permutation[ix + permutation[iy]], x0, y0)
                 + corner(permutation[ix + stepX + permutation[iy + stepY]], x1, y1)
                 + corner(permutation[ix + 1 + permutation[iy + 1]], x2, y2));
         return Math.clamp(value, -1.0, 1.0);
+    }
+
+    /** Floor has already made the coordinate integral; avoid floating remainder in the normal world range. */
+    private static int permutationIndex(double cell) {
+        if (cell >= Integer.MIN_VALUE && cell <= Integer.MAX_VALUE) { return (int) cell & 255; }
+        return (int) (cell % 256 + 256) & 255;
     }
 
     private static double corner(int hash, double x, double y) {

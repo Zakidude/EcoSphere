@@ -14,6 +14,7 @@ public final class StatsPanel extends Table {
     public void refresh(double x,double y) {
         var tracker=simulation.populationTracker();
         StringBuilder value=new StringBuilder(String.format(Locale.ROOT,"Time: %.1f s  |  Day %d\nEntities: %d\nBirths: %d (includes initial)\n",simulation.time(),WorldClock.getInstance().dayCount(),simulation.entities().size(),tracker.births()));
+        value.append("Season: ").append(simulation.season()).append("\nCarcasses: ").append(simulation.carcasses().size()).append("\n");
         value.append("Weather here: ").append(simulation.weatherAt(x,y)).append("\nActive disasters: ").append(simulation.activeDisasters().size()).append("\n");
         for(var disaster:simulation.activeDisasters())value.append(disaster.name()).append("\n");
         for(var cause:DeathCause.values())value.append(cause).append(": ").append(tracker.deaths().get(cause)).append('\n');

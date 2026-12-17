@@ -13,8 +13,11 @@ public abstract class Plant extends LivingThing implements Edible {
             if(energy()==0)die(DeathCause.DROUGHT);
         }
     }
+    @Override public final int updatePeriodTicks() { return com.ecosphere.sim.PopulationConfig.plantPeriod(); }
+    @Override public double nutrientGrowthRate(){return weatherSensitive()&&environmentAllowsReproduction()?config().growth():0;}
+    @Override public double seedChanceMultiplier(){return providesFood()?1:seasonEffects().treeSeeds();}
     protected boolean weatherSensitive() { return false; }
-    @Override public final boolean environmentAllowsReproduction() { return !weatherSensitive() || weatherEffects().grassGrowth()>0; }
+    @Override public final boolean environmentAllowsReproduction() { return !weatherSensitive() || (weatherEffects().grassGrowth()>0&&seasonEffects().growth()>0); }
     @Override public final boolean canReproduce() { return environmentAllowsReproduction() && super.canReproduce(); }
     @Override public final void exposeToFire() { die(DeathCause.WILDFIRE); }
     @Override public final double energyValue() { return isAlive() && providesFood() ? energy() : 0; }
@@ -23,5 +26,5 @@ public abstract class Plant extends LivingThing implements Edible {
         return !providesFood() ? java.util.Optional.empty() : java.util.Optional.of(this);
     }
     protected boolean providesFood() { return true; }
-    public final double growthRate() { return config().growth(); }
+    public final double growthRate() { return config().growth()*seasonEffects().growth(); }
 }

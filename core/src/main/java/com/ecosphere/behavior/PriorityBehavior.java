@@ -8,9 +8,12 @@ public final class PriorityBehavior implements BehaviorStrategy {
     @Override public com.ecosphere.sim.SaveData.BehaviorData snapshot() {
         return new com.ecosphere.sim.SaveData.BehaviorData("PRIORITY",0,0,0,false,null,behaviors.stream().map(BehaviorStrategy::snapshot).toList());
     }
+    @Override public void observe(Animal self,Perception perception,double dt) {
+        for(int index=0;index<behaviors.size();index++)behaviors.get(index).observe(self,perception,dt);
+    }
     @Override public Steering decide(Animal self, Perception perception, double dt) {
-        for (BehaviorStrategy behavior : behaviors) {
-            Steering result = behavior.decide(self, perception, dt);
+        for (int index=0;index<behaviors.size();index++) {
+            Steering result = behaviors.get(index).decide(self, perception, dt);
             if (result != null) { return result; }
         }
         return null;

@@ -11,6 +11,7 @@ public final class GeneratedSkin {
         Skin skin=new Skin(); BitmapFont font=new BitmapFont(); skin.add("default-font",font);
         Pixmap p=new Pixmap(1,1,Pixmap.Format.RGBA8888);p.setColor(Color.WHITE);p.fill();
         Texture pixel=new Texture(p);p.dispose();skin.add("pixel-texture",pixel);skin.add("pixel",new TextureRegion(pixel));
+        Pixmap dot=new Pixmap(12,12,Pixmap.Format.RGBA8888);dot.setColor(Color.CLEAR);dot.fill();dot.setColor(Color.WHITE);dot.fillCircle(6,6,5);Texture dotTexture=new Texture(dot);dot.dispose();skin.add("dot-texture",dotTexture);skin.add("dot",new TextureRegion(dotTexture));
         skin.add("panel",skin.newDrawable("pixel",new Color(.055f,.105f,.13f,.96f)),Drawable.class);
         skin.add("input",skin.newDrawable("pixel",new Color(.13f,.22f,.26f,1)),Drawable.class);
         skin.add("accent",skin.newDrawable("pixel",new Color(.24f,.75f,.61f,1)),Drawable.class);
@@ -32,6 +33,13 @@ public final class GeneratedSkin {
         TextField.TextFieldStyle field=new TextField.TextFieldStyle(font,Color.WHITE,cursor,skin.getDrawable("input"),skin.getDrawable("input"));
         skin.add("default",field);
         return skin;
+    }
+    /** Keeps the exact world color readable even for dark tree swatches. */
+    public static Stack speciesSwatch(Skin skin,com.ecosphere.species.SpeciesType type) {
+        int rgb=com.ecosphere.view.VisualSettings.speciesColor(type);
+        Image edge=new Image(skin.getDrawable("dot"));edge.setColor(.7f,.77f,.76f,1);
+        Image center=new Image(skin.getDrawable("dot"));center.setColor(new Color((rgb>>16&255)/255f,(rgb>>8&255)/255f,(rgb&255)/255f,1));
+        return new Stack(edge,new Container<>(center).fill().pad(1));
     }
     public static void panel(Table panel,Skin skin,String title) {
         panel.setBackground(skin.getDrawable("panel"));panel.pad(12);panel.top().left();

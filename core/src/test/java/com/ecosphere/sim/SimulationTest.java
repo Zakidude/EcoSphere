@@ -17,14 +17,16 @@ class SimulationTest {
     }
 
     @Test
-    void populationHasExactCountsValidHabitatsRadiusAndDeterministicIdsAndPositions() {
+    void populationCoversWholeWorldWithValidHabitatsAndDeterministicIdsAndPositions() {
         Simulation first = simulation(42);
         Simulation second = simulation(42);
         Simulation different = simulation(7);
         first.populate(); second.populate(); different.populate();
-        assertEquals(539, first.entities().size());
-        int[] expected = {25, 40, 6, 8, 400, 60};
-        for (SpeciesType type : SpeciesType.values()) { assertEquals(expected[type.ordinal()], first.counts().get(type)); }
+        long animals=first.entities().stream().filter(e->e.species().isAnimal()).count();
+        assertTrue(animals>=1500 && animals<=2500,"Initial animals: "+animals);
+        for (SpeciesType type : SpeciesType.values())assertTrue(first.counts().get(type)>0);
+        assertEquals(first.entities().size(),second.entities().size());
+        var occupied=new java.util.HashSet<Integer>();
         boolean differs = false;
         for (int i = 0; i < first.entities().size(); i++) {
             LivingThing a = first.entities().get(i);
@@ -34,10 +36,11 @@ class SimulationTest {
             assertEquals(a.x(), b.x());
             assertEquals(a.y(), b.y());
             assertTrue(a.habitat().contains(first.terrain().tileAt((int) a.x(), (int) a.y()).biome()));
-            assertTrue(Math.hypot(a.x() - 2048, a.y() - 2048) <= 300);
-            differs |= a.x() != different.entities().get(i).x();
+            assertTrue(a.config().acceptsHabitat(first.terrain(),a.x(),a.y()));
+            occupied.add((a.x()>=2048?1:0)+(a.y()>=2048?2:0));
+            if(i<different.entities().size())differs |= a.x() != different.entities().get(i).x();
         }
-        assertTrue(differs);
+        assertTrue(differs);assertEquals(4,occupied.size());
         assertEquals(0, first.chunks().loadedChunkCount());
         assertThrows(UnsupportedOperationException.class, () -> first.entities().clear());
         assertThrows(IllegalStateException.class, first::populate);

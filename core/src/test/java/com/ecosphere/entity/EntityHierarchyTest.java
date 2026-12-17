@@ -21,7 +21,7 @@ class EntityHierarchyTest {
         assertTrue(entity.size() > 0);
         assertTrue(entity.color() >= 0 && entity.color() <= 0xffffff);
         assertFalse(entity.habitat().contains(Biome.OCEAN));
-        assertFalse(entity.habitat().contains(Biome.MOUNTAIN));
+        assertEquals(type==SpeciesType.GOAT,entity.habitat().contains(Biome.MOUNTAIN));
         assertThrows(UnsupportedOperationException.class, () -> entity.habitat().clear());
         entity.update(1);
         assertEquals(1, entity.age());

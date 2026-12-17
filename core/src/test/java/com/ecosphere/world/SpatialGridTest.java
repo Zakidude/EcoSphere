@@ -23,6 +23,24 @@ class SpatialGridTest {
         assertThrows(IllegalArgumentException.class, () -> grid.queryRadius(0, 0, -1));
         assertThrows(IllegalArgumentException.class, () -> new SpatialGrid(0));
     }
+    @Test void callerOwnedBufferIsClearedAndWorksBeyondWorldAndAfterRemoval() {
+        var grid=new SpatialGrid();var a=new Rabbit(1,-50,-40);var b=new Rabbit(2,4097,4097);grid.insert(a);grid.insert(b);
+        var scratch=new java.util.ArrayList<com.ecosphere.entity.LivingThing>();scratch.add(b);
+        grid.queryRadiusInto(-50,-40,1,scratch);assertEquals(java.util.List.of(a),scratch);
+        grid.remove(a);grid.queryRadiusInto(-50,-40,1,scratch);assertTrue(scratch.isEmpty());
+        grid.queryRadiusInto(4097,4097,0,scratch);assertEquals(java.util.List.of(b),scratch);
+    }
+    @Test void directMasksMatchBruteForceAfterCrossingBucketsAndWorldEdges() {
+        var random=new java.util.Random(7);var grid=new SpatialGrid();var entities=new java.util.ArrayList<Rabbit>();
+        for(int id=1;id<=100;id++){var entity=new Rabbit(id,random.nextDouble()*4160-32,random.nextDouble()*4160-32);entities.add(entity);grid.insert(entity);}
+        for(int tick=0;tick<100;tick++) {
+            var moved=entities.get(tick%entities.size());moved.moveTo(random.nextDouble()*4160-32,random.nextDouble()*4160-32);grid.update(moved);
+            double x=random.nextDouble()*4096,y=random.nextDouble()*4096,radius=100+random.nextDouble()*500;
+            var expected=entities.stream().filter(e->(e.x()-x)*(e.x()-x)+(e.y()-y)*(e.y()-y)<=radius*radius).sorted(java.util.Comparator.comparingLong(Rabbit::id)).toList();
+            assertEquals(expected,grid.queryRadius(x,y,radius));
+        }
+        for(var entity:entities)grid.remove(entity);assertTrue(grid.queryRadius(2048,2048,5000).isEmpty());
+    }
     @Test void queriesInspectOnlyIntersectingBucketsRatherThanAllEntities() {
         SpatialGrid grid = new SpatialGrid(16);
         var nearby = new Grass(1, 1, 1); grid.insert(nearby);

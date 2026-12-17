@@ -66,4 +66,12 @@ class EntityAnimationModelTest {
         assertEquals(0,AnimatedEntityRenderer.iconOpacity(2));
         assertTrue(AnimatedEntityRenderer.iconOpacity(.8f)>AnimatedEntityRenderer.iconOpacity(1));
     }
+    @org.junit.jupiter.api.Test void publishedSleepStateIsImmutableAfterTheSourceChanges() {
+        var sim=new com.ecosphere.sim.Simulation(42);var animal=(com.ecosphere.entity.Animal)sim.spawn(com.ecosphere.species.SpeciesType.RABBIT,2048,2048).orElseThrow();
+        animal.transitionTo(com.ecosphere.entity.AnimalState.SLEEPING);
+        try(var model=new EntityAnimationModel(sim,type->.5)) {
+            model.acceptSnapshot(java.util.List.of(animal.presentationSnapshot()));animal.transitionTo(com.ecosphere.entity.AnimalState.WANDERING);
+            org.junit.jupiter.api.Assertions.assertEquals(com.ecosphere.entity.AnimalState.SLEEPING,model.frames(1,0,0).getFirst().state());
+        }
+    }
 }

@@ -7,4 +7,21 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    // Bound background JIT competition with the single simulation thread.
+    jvmArgs '-XX:CICompilerCount=2'
+    exclude '**/PopulationCycleTest.class'
 }
+
+// Keep wall-clock measurements independent of prior fixtures' heap and compiler profiles.
+tasks.register('populationBalanceTest', Test) {
+    description = 'Runs both twenty-minute population and latency regressions in a fresh JVM.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    include '**/PopulationCycleTest.class'
+    useJUnitPlatform()
+    jvmArgs '-XX:CICompilerCount=2'
+    maxHeapSize = '768m'
+    shouldRunAfter test
+}
+check.dependsOn populationBalanceTest

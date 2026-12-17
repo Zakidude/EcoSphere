@@ -48,4 +48,18 @@ class PopulationGraphModelTest {
             sim.togglePause();sim.advance(601);assertTrue(model.data().disasters().isEmpty());
         }
     }
+    @Test void animalsUseTheirOwnAxisAndLogScaleHandlesZero() {
+        Simulation sim=simulation();
+        try(var model=new PopulationGraphModel(sim)) {
+            for(int i=0;i<100;i++)sim.spawn(SpeciesType.GRASS,100,100);
+            for(int i=0;i<5;i++)sim.spawn(SpeciesType.RABBIT,100,100);
+            var data=model.data();
+            assertEquals(6,data.maximumFor(java.util.Set.of(SpeciesType.RABBIT)));
+            assertEquals(111,data.maximumFor(java.util.Set.of(SpeciesType.GRASS)));
+            assertEquals(1,data.maximumFor(java.util.Set.of(SpeciesType.WOLF)));
+            assertEquals(0,PopulationGraph.fraction(0,100,true));
+            assertEquals(1,PopulationGraph.fraction(100,100,true));
+            assertTrue(PopulationGraph.fraction(10,100,true)>PopulationGraph.fraction(10,100,false));
+        }
+    }
 }

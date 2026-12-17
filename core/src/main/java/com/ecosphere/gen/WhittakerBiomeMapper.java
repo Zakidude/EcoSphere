@@ -13,6 +13,12 @@ public final class WhittakerBiomeMapper implements BiomeMapper {
     private static final double DRY_MOISTURE = 0.50;
     private static final double WET_MOISTURE = 0.45;
 
+    /** Exact elevation-only projection uses the same named thresholds as full biome mapping. */
+    public static com.ecosphere.world.TerrainSurface surface(double elevation) {
+        if(elevation<SEA_LEVEL)return com.ecosphere.world.TerrainSurface.WATER;
+        if(elevation>MOUNTAIN_LEVEL)return com.ecosphere.world.TerrainSurface.MOUNTAIN;
+        return com.ecosphere.world.TerrainSurface.LAND;
+    }
     @Override
     public Biome map(double elevation, double moisture, double temperature) {
         if (elevation < SEA_LEVEL) { return Biome.OCEAN; }

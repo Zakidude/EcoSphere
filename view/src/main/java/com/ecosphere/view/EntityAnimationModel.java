@@ -25,6 +25,10 @@ public final class EntityAnimationModel implements AutoCloseable {
         private Corpse(Frame frame) { this.frame=frame; }
     }
     private static final float FADE_SECONDS=2;
+    private static final Map<SpeciesType,com.ecosphere.species.SpeciesConfig> CONFIGS;
+    static {var configs=new EnumMap<SpeciesType,com.ecosphere.species.SpeciesConfig>(SpeciesType.class);for(var type:SpeciesType.values())configs.put(type,com.ecosphere.species.SpeciesConfig.forType(type));CONFIGS=Map.copyOf(configs);}
+    private java.util.List<com.ecosphere.sim.SaveData.EntityData> published;
+    public void acceptSnapshot(java.util.List<com.ecosphere.sim.SaveData.EntityData> entities) { published=java.util.List.copyOf(entities); }
     private final Simulation simulation;
     private final ToDoubleFunction<SpeciesType> deathDuration;
     private final Map<Long,Track> tracks=new HashMap<>();
@@ -51,7 +55,16 @@ public final class EntityAnimationModel implements AutoCloseable {
             throw new IllegalArgumentException("Invalid presentation time");
         }
         List<Frame> frames=new ArrayList<>(); Set<Long> active=new HashSet<>();
-        for(LivingThing entity:simulation.entities()) {
+        if(published!=null)for(var entity:published) {
+            if(!entity.alive())continue;
+            active.add(entity.id());
+            AnimalState state=entity.animal()==null?AnimalState.RESTING:entity.animal().state();
+            Track track=tracks.computeIfAbsent(entity.id(),id->new Track());
+            if(track.state!=state){track.state=state;track.time=0;}else track.time+=animationDelta;
+            if(Math.abs(entity.x()-entity.previousX())>1e-8)track.left=entity.x()<entity.previousX();
+            frames.add(snapshot(entity,alpha,state,track.left,track.time));
+        }
+        else for(LivingThing entity:simulation.entities()) {
             if(!entity.isAlive()) { continue; }
             active.add(entity.id());
             AnimalState state=entity instanceof Animal animal ? animal.getState() : AnimalState.RESTING;
@@ -72,6 +85,13 @@ public final class EntityAnimationModel implements AutoCloseable {
                     f.animal(),f.left(),false,f.baby(),false,corpse.time,opacity));
         }
         return frames;
+    }
+    private static Frame snapshot(com.ecosphere.sim.SaveData.EntityData e,double alpha,AnimalState state,boolean left,float time) {
+        var config=CONFIGS.get(e.species());
+        boolean baby=e.baby()&&e.age()<config.maturityAge();double scale=baby?config.babyScale()+(1-config.babyScale())*e.age()/config.maturityAge():1;
+        return new Frame(e.id(),e.species(),e.previousX()+(e.x()-e.previousX())*alpha,e.previousY()+(e.y()-e.previousY())*alpha,
+            config.size()*scale,config.color(),state,e.animal()!=null,left,e.animal()!=null&&e.energy()<config.maxEnergy()*scale*config.hungerThreshold(),baby,
+            Math.hypot(e.x()-e.previousX(),e.y()-e.previousY())>1e-8,time,1);
     }
     private static Frame snapshot(LivingThing entity,double alpha,AnimalState state,boolean left,float time,float opacity) {
         boolean animal=entity instanceof Animal;

@@ -48,7 +48,7 @@ public final class WorldInteractionController extends InputAdapter implements Di
         double x=worldX(screenX),y=worldY(screenY);
         switch(tool) {
             case SELECT -> { selected=simulation.findNearest(x,y,selectionRadius()).orElse(null);if(selected==null)following=false;message=selected==null ? "No entity here." : "Selected "+selected.species()+" #"+selected.id(); }
-            case SPAWN -> message=simulation.requestSpawn(spawnSpecies,x,y) ? "Spawned "+spawnSpecies : "Invalid habitat, world edge, or species cap.";
+            case SPAWN -> message=simulation.requestSpawn(spawnSpecies,x,y) ? "Spawned "+spawnSpecies : "Invalid habitat, world edge, or population cap.";
             case WILDFIRE, METEOR -> {
                 if(x>=0 && y>=0 && x<4096 && y<4096) {
                     simulation.triggerDisaster(tool==Tool.WILDFIRE ? new Wildfire(simulation,x,y) : new Meteor(simulation,x,y));

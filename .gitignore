@@ -21,3 +21,5 @@ local.properties
 .DS_Store
 Thumbs.db
 hs_err_pid*
+.lwjgl/
+output/

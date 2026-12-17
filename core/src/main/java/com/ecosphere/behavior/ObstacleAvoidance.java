@@ -3,7 +3,7 @@ package com.ecosphere.behavior;
 import com.ecosphere.entity.Animal;
 import com.ecosphere.gen.TerrainGenerator;
 import com.ecosphere.sim.SaveData;
-import com.ecosphere.world.Biome;
+import com.ecosphere.world.TerrainSurface;
 import java.util.Objects;
 
 /** Demonstrates Decorator composition: every movement result gains deterministic terrain probes and recovery. */
@@ -48,14 +48,14 @@ public final class ObstacleAvoidance implements SteeringProcessor {
         for(int i=0;i<5 && !stuck;i++) {
             double angle=ANGLES[i]*side,c=Math.cos(angle),s=Math.sin(angle);
             double x=dx*c-dy*s,y=dx*s+dy*c;
-            if(clearance(terrain,self.x(),self.y(),x,y,look)>=look-1e-9)return new Steering(x,y,desired.speedFactor());
+            if(clearance(self,terrain,self.x(),self.y(),x,y,look)>=look-1e-9)return new Steering(x,y,desired.speedFactor());
         }
         double detourLook=Math.max(look,self.speed()*desired.speedFactor()*DETOUR_SECONDS);
         for(int i=0;i<ANGLES.length+4;i++) {
             double x,y;
             if(i<ANGLES.length){double angle=ANGLES[i]*side,c=Math.cos(angle),s=Math.sin(angle);x=dx*c-dy*s;y=dx*s+dy*c;}
             else {int cardinal=i-ANGLES.length;x=cardinal==0?1:cardinal==1?-1:0;y=cardinal==2?1:cardinal==3?-1:0;}
-            double open=clearance(terrain,self.x(),self.y(),x,y,detourLook);
+            double open=clearance(self,terrain,self.x(),self.y(),x,y,detourLook);
             double score=open+(stuck && x*dx+y*dy<=0 ? look : 0);
             if(open>=Math.min(PROBE_STEP,look) && score>best){best=score;bestX=x;bestY=y;bestOpen=open;}
         }
@@ -63,17 +63,17 @@ public final class ObstacleAvoidance implements SteeringProcessor {
         escapeX=self.x()+bestX*bestOpen;escapeY=self.y()+bestY*bestOpen;escapeTime=DETOUR_SECONDS;
         return new Steering(bestX,bestY,desired.speedFactor());
     }
-    private static double clearance(TerrainGenerator terrain,double x,double y,double dx,double dy,double distance) {
+    private static double clearance(Animal self,TerrainGenerator terrain,double x,double y,double dx,double dy,double distance) {
         double last=0;
         for(double step=Math.min(PROBE_STEP,distance);;step=Math.min(distance,step+PROBE_STEP)) {
-            if(!walkable(terrain,x+dx*step,y+dy*step))return last;
+            if(!self.canTraverse(terrain,x+dx*step,y+dy*step))return last;
             last=step;if(step>=distance)return distance;
         }
     }
     public static boolean walkable(TerrainGenerator terrain,double x,double y) {
         if(x<0||y<0||x>=4096||y>=4096)return false;
-        Biome biome=terrain.tileAt((int)Math.floor(x),(int)Math.floor(y)).biome();
-        return biome!=Biome.OCEAN&&biome!=Biome.MOUNTAIN;
+        TerrainSurface surface=terrain.surfaceAt((int)Math.floor(x),(int)Math.floor(y));
+        return surface!=TerrainSurface.WATER&&surface!=TerrainSurface.MOUNTAIN;
     }
     public SaveData.AvoidanceData snapshot() {
         return new SaveData.AvoidanceData(initialized,anchorX,anchorY,window,goalId,goalBest,goalWait,escapeX,escapeY,escapeTime,ignoredId,ignoreTime);

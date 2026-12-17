@@ -2,12 +2,20 @@ package com.ecosphere.view;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.InputAdapter;
 import com.ecosphere.world.Biome;
+import com.ecosphere.species.SpeciesType;
+import com.ecosphere.species.SpeciesConfig;
 /** Demonstrates encapsulation of view-only quality controls and terrain, water, prop and lighting tunables. */
 public final class VisualSettings extends InputAdapter {
     /** Demonstrates a closed set of presentation quality strategies. */
     public enum Quality { HIGH, LOW }
     private Quality quality=Quality.HIGH;
     private boolean lighting=true;
+    /** Original presentation uses each species' unmodified simulation size. */
+    public float entityScale(SpeciesType species) { return 1; }
+    public static int speciesColor(SpeciesType species) { return SpeciesConfig.forType(species).color(); }
+    public float outlinePixels(SpeciesType species) { return 0; }
+    public float dotZoom() { return 1.4f; }
+    public float minimumDotPixels() { return 2; }
     public Quality quality() { return quality; }
     public boolean lighting() { return lighting; }
     public int pixelsPerTile(Quality quality) { return quality==Quality.HIGH ? 4 : 2; }

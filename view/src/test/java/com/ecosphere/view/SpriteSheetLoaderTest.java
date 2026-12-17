@@ -74,6 +74,13 @@ class SpriteSheetLoaderTest {
             a.getPixels().get(first);b.getPixels().get(second);assertFalse(Arrays.equals(first,second));a.dispose();b.dispose();
         }
     }
+    @Test void drinkingAndSleepingHaveDistinctGeneratedPoses() {
+        var hashes=new HashSet<Integer>();
+        for(var state:new AnimalState[]{AnimalState.WANDERING,AnimalState.DRINKING,AnimalState.SLEEPING}) {
+            var p=PlaceholderSprites.frame(SpeciesType.RABBIT,state,0);byte[] pixels=new byte[p.getPixels().remaining()];p.getPixels().get(pixels);assertTrue(hashes.add(Arrays.hashCode(pixels)));p.dispose();
+        }
+        assertEquals("drink",AnimationDefinition.forState(AnimalState.DRINKING).atlasName());assertEquals("sleep",AnimationDefinition.forState(AnimalState.SLEEPING).atlasName());
+    }
     @Test void defaultLoaderReadsAnAtlasFileAndItsPageWithoutJavaConfiguration(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
         Pixmap page=new Pixmap(80,32,Pixmap.Format.RGBA8888); page.setColor(1,1,1,1); page.fill();
         com.badlogic.gdx.graphics.PixmapIO.writePNG(new com.badlogic.gdx.files.FileHandle(directory.resolve("creatures.png").toFile()),page);

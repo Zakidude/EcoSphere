@@ -1,5 +1,9 @@
 # EcoSphere Design
 
+Current presentation: the pre-12B panels, camera and unscaled sprites have been
+restored while retaining 12C–12F. The 12B section below is historical; see the final
+"Pre-12B presentation restoration" section for the current layout and verification.
+
 ## Final presentation guide (Milestone 11)
 
 This index describes the current implementation. The milestone notes below preserve
@@ -42,6 +46,7 @@ LRU caching in ChunkManager, and immutable value objects throughout the snapshot
 - [Simulation and events](docs/uml-simulation-events.md)
 - [Threading and snapshots](docs/uml-threading.md)
 - [Five-minute demonstration](docs/DEMO_SCRIPT.md)
+- [Simple OOP presentation and source walkthrough](docs/TEAM_DEMO_GUIDE.md)
 - [Twenty viewer questions](docs/QA.md)
 
 Demo launch is `./gradlew :desktop:run --args="--demo"`. It starts seed 42 at
@@ -1196,3 +1201,655 @@ The benchmark retains 30 warm-up and 100 measured ticks, flat terrain, 5,000 see
 animals and disabled LOD; it measures core updates, not rendering/publication overhead.
 Final `./gradlew build` result: 129 passing tests, no failures. The 5,000-animal
 benchmark measured 35.726 ms/tick against its unchanged 50 ms average limit.
+
+## Milestone 12B: readable sprites and compact UI (historical; presentation reverted)
+
+The layout, camera, enlargement and outline changes in this historical section
+have been reverted by the presentation restoration described at the end of this
+document. Grouped graph scaling and shared species colors remain.
+
+This milestone changes presentation only. Every core source, test and build file is
+byte-for-byte unchanged; no read-only getters were needed. Core remains independent
+of libGDX. Sprite dimensions and hit areas below are view values, never collision,
+steering, energy, habitat or spawn parameters. UI commands still pass to the owner
+thread and all inspection/chart reads still use the existing presentation snapshot.
+
+| Class (source path) | OOP concept | Pattern / responsibility |
+| --- | --- | --- |
+| [VisualSettings](view/src/main/java/com/ecosphere/view/VisualSettings.java) | Encapsulation | Owns species multipliers, exact base colors, outline widths and distant-dot thresholds. |
+| [AnimatedEntityRenderer](view/src/main/java/com/ecosphere/view/AnimatedEntityRenderer.java) | Composition | Applies display size to bodies, shadows, bob and culling; eight offset sprite passes make a thin dark outline (2px predators, 1px other animals/trees). |
+| [PlaceholderSprites](view/src/main/java/com/ecosphere/view/PlaceholderSprites.java) | Encapsulation | Uses the shared base-color source for generated world artwork. |
+| [DecorationLayer](view/src/main/java/com/ecosphere/view/DecorationLayer.java) | Composition | Outlines decorative forest trees too, with one camera-scaled pixel. |
+| [CameraController](view/src/main/java/com/ecosphere/view/CameraController.java) | Encapsulation | Starts with a 25-tile vertical viewport; clamps zoom to 0.65–8 while retaining cursor anchoring and world bounds. |
+| [Minimap](view/src/main/java/com/ecosphere/view/Minimap.java) | Encapsulation | Reserves a 160px map plus its existing border/margin. |
+| [GameUi](ui/src/main/java/com/ecosphere/ui/GameUi.java) | Composition, encapsulation | One collapsed strip and one tab page; owns responsive bounds, top bar, scale, diagnostics, help, tooltip and captured gestures. |
+| [ControlPanel](ui/src/main/java/com/ecosphere/ui/ControlPanel.java) | Composition | Retains pause/speed and map tools; weather and saves move to their dedicated pages. |
+| [DisasterPanel](ui/src/main/java/com/ecosphere/ui/DisasterPanel.java) **new** | Composition | Existing Command clients for weather, drought, blizzard, wildfire, plague and meteor. No disaster rules change. |
+| [InspectorPanel](ui/src/main/java/com/ecosphere/ui/InspectorPanel.java) | Encapsulation | Live snapshot inspection with wrapping energy text and compact follow control. |
+| [SaveLoadPanel](ui/src/main/java/com/ecosphere/ui/SaveLoadPanel.java) | Composition | Existing Memento commands and three slots, relocated to the sidebar. |
+| [StatsPanel](ui/src/main/java/com/ecosphere/ui/StatsPanel.java) | Encapsulation | Compact snapshot counts, exact-color swatches, births, paired death causes and active disaster summary. |
+| [GeneratedSkin](ui/src/main/java/com/ecosphere/ui/GeneratedSkin.java) | Encapsulation | Generated translucent panel and rimmed species swatch; owns GPU resources. |
+| [PopulationGraphModel.Data](ui/src/main/java/com/ecosphere/ui/PopulationGraphModel.java) | Encapsulation, immutability | Observer projection derives an independent maximum for each chosen group. |
+| [PopulationGraph](ui/src/main/java/com/ecosphere/ui/PopulationGraph.java) | Composition | Animals/Plants group toggle and linear/log1p axis, preserving the ten-minute window and disaster markers. |
+| [WorldInteractionController](ui/src/main/java/com/ecosphere/ui/WorldInteractionController.java) | Encapsulation | Display-size selection/remove hit areas, scaled highlight ring, hover lookup and pointer blocking, using render-owned copies only. |
+| [EcoSphereApplication](desktop/src/main/java/com/ecosphere/desktop/EcoSphereApplication.java) | Composition | Supplies shared VisualSettings and focuses the initial camera on the animal nearest the world center without changing the world. |
+
+### Layout and readability decisions
+
+At 1280x720, zoom 1 shows 44.4x25 tiles. Animals use 2.5x (deer/wolf)
+or 2.7x (rabbit/fox) view multipliers; trees 2.5x, grass 0.8x. Existing
+age-based baby scaling is preserved. Dots appear only from zoom 5 and have at
+least four physical pixels of diameter. The outline is independent of T's
+shadow/icon toggle. Atlas regions remain unmodified; left facing is still mirrored
+per draw. Species legend swatches use the same RGB as bodies, with a light outer
+rim for dark tree colors. Lighting can tint world sprites naturally.
+
+The sidebar starts as a 32px strip. Its five buttons (I, C, S, !, V) open Inspect,
+Controls, Stats, Disasters and Save/Load. TAB toggles the last page. Expanded width
+is min(280px, 23% of screen width), height 72% of the screen; a 24px physical top
+bar stays separate. Essential Stats needs no scrolling at supported scales for the
+default population. The shared page can scroll longer inspector/save/disaster
+content. UI scale 0.75/1/1.25/1.5 changes panel content, while fixed physical bounds
+preserve the world viewport. The top bar stays 24px so it cannot grow into a panel.
+
+G's 360x160 chart sits 12px left of the minimap. Opening the chart collapses the
+sidebar; opening a sidebar page hides the chart, so the large-panel footprint
+stays under approximately 25% including the top bar and minimap on tested sizes.
+The Animals axis excludes plants; the Plants axis excludes animals. Log mode uses
+log1p, displaying zero safely. F12 reveals tick avg/max, snapshot age and chunk
+counts. F3 also toggles High/Low quality. H documents the new navigation.
+
+Input remains UI → minimap → camera → world tools. A captured pointer stays in the
+UI for its whole gesture, even after leaving a panel. Invisible sidebar content is
+untouchable. Hover text is suppressed over panels/minimap. Selection and Remove
+use sprite-sized presentation bounds so enlarged bodies can be clicked visibly.
+The app and demo preset both start with graph hidden and sidebar collapsed; this
+supersedes Milestone 11's open-graph preset, while C still toggles the camera tour.
+
+### Validation and captures
+
+JUnit covers independent group maxima, zero/log axis projection, the new default
+viewport and the adjusted camera/minimap coordinates. Existing core determinism,
+save/load and simulation tests remain unchanged. A real LWJGL3 check at 1280x720
+renders the default view, Inspect, Controls, Stats, chart groups/log, H help and
+far LOD; it selects a displayed animal and checks F12 toggling. It resizes the
+actual game to 960x640 and checks all four UI scales, <=280px sidebar width,
+<25% sidebar coverage and zero essential Stats scroll range. Disposal stops the
+simulation owner normally; no GL errors occurred.
+
+Warmed High-quality seed-42 runs, live simulation, hidden 1280x720 LWJGL3 window,
+60 FPS cap, vsync off: **approximately 60 FPS at default zoom and at zoom 8** (59.97–60.01 across repeat runs), measured
+by wall time over 180 frames after warmup. An initial cold check measured 46.53 /
+52.23 FPS; texture generation, JIT and host load affect startup, and captures/resizes
+can lower the displayed one-second FPS counter. These are this machine's measured
+results, not a cross-hardware guarantee.
+
+Captured PNGs: [before](docs/screenshots/readability-before.png),
+[after](docs/screenshots/readability-after.png), and
+[Stats sidebar](docs/screenshots/readability-stats.png). Both runs use seed 42;
+the old demo camera and new animal-focused camera differ in framing and sim time.
+The comparison illustrates layout and visibility, not synchronized simulation ticks.
+
+Final `./gradlew build`: **131 tests passed, zero failures/errors/skips**.
+SHA256 comparison matched all **99 core files**; `git diff --check` passed.
+
+## Milestone 12C: whole-world ecology and migration
+
+WorldPopulator replaces center-radius initialization. It samples a 4x4 grid in every
+64x64 region of the 4096x4096 world, estimates each biome's area fraction, and builds
+weighted regional patches. PopulationConfig's table gives expected species counts
+per all-one-biome region. Species totals are scaled toward 2,000 animals and 5,600
+plants, then stratified weighted samples distribute each species across the entire
+map. Region, biome and species iteration orders are explicit. Injected Random is
+used for placement and the stratified offset; factory creation still owns behavior
+random streams. Terrain sampling never loads simulation chunks. No center fallback
+or population rescue/spontaneous replenishment is used.
+
+| New class / source path | OOP concept | Pattern / responsibility |
+| --- | --- | --- |
+| [WorldPopulator](core/src/main/java/com/ecosphere/sim/WorldPopulator.java) | Composition, dependency injection | Builds an initial world through Simulation's guarded spawn API using the supplied terrain and Random. |
+| [PopulationConfig](core/src/main/java/com/ecosphere/sim/PopulationConfig.java) | Encapsulation | One immutable regional biome/species density table plus budgets, placement settings, mountain edge width and plant cadence. |
+| [Camel](core/src/main/java/com/ecosphere/species/Camel.java) | Inheritance, polymorphism | Herbivore of desert shrubs; overrides the environmental-drain hook with configured drought tolerance. |
+| [Goat](core/src/main/java/com/ecosphere/species/Goat.java) | Inheritance | Herbivore configured for tundra/mountain edges and grass; mountain-capable movement follows its habitat configuration. |
+| [PolarBear](core/src/main/java/com/ecosphere/species/PolarBear.java) | Inheritance | Predator configured for tundra/snow, with Goat and Rabbit prey. |
+| [Shrub](core/src/main/java/com/ecosphere/species/Shrub.java) | Inheritance | Edible desert Plant with drought-resistant growth and spreading configuration. |
+| [MigrationConfig](core/src/main/java/com/ecosphere/behavior/MigrationConfig.java) | Encapsulation | Food deficit threshold, wait, search distance, timeout, arrival and retry staggering. |
+| [MigrateBehavior](core/src/main/java/com/ecosphere/behavior/MigrateBehavior.java) | Interfaces, encapsulation | Strategy + Memento: tracks low-food duration and a persistent long-range waypoint. |
+| [BiomePopulationReport](core/src/main/java/com/ecosphere/sim/BiomePopulationReport.java) | Immutability | Deep immutable aggregate of actual occupied biomes; headless balance tests sample it every minute. |
+| [MinimapPopulationModel](view/src/main/java/com/ecosphere/view/MinimapPopulationModel.java) | Encapsulation, composition | Projects immutable EntityData snapshot records into grouped normalized dots, retaining no LivingThing objects. |
+| [SpeciesSelectBox](ui/src/main/java/com/ecosphere/ui/SpeciesSelectBox.java) | Inheritance | Scene2D specialization adds exact world-color swatches to selected entries and the spawn popup. |
+
+### Habitats, feeding and limits
+
+Existing animal habitats/prey are unchanged. Grass additionally accepts TUNDRA,
+which is required for sparse tundra grass and Goat food. Its tundra density is 1.1
+versus 4.5 in grassland and 4.0 in forest. Trees retain their existing habitat.
+Camel accepts DESERT and eats SHRUB; Goat accepts TUNDRA/MOUNTAIN and eats GRASS;
+PolarBear accepts TUNDRA/SNOW and eats GOAT/RABBIT. SpeciesConfig.acceptsHabitat
+requires mountain spawn/reproduction sites to be within three cardinal tiles of
+non-mountain land. Goat can subsequently cross mountains; other animals still
+cannot enter ocean/mountains. The existing obstacle decorator probes through the
+animal's traversal contract, so every strategy respects the same capability.
+Camel's override uses 0.75x drain during drought versus the normal herbivore 1.35x.
+Shrub inherits drought-resistant Plant growth, while Grass retains weather effects.
+
+SpeciesConfig still owns stats, reproduction and per-species hard caps. Grass's
+cap is 6,000, Tree's 700, Shrub's 1,500; the new animal caps are Camel 600, Goat 650,
+PolarBear 350. Existing animal caps remain compatible with bulk performance tests.
+Natural spawning/reproduction also observes global budgets of 2,500 animals and
+8,000 plants. Direct addEntity remains the explicit testing/import hook enforcing
+per-species caps; UI spawn and ordinary offspring use the global-budget checks.
+This permits the pre-existing 5,000-animal stress test without enabling natural
+runaway growth. Failed habitat/cap validation consumes no RNG or entity IDs.
+
+### Strategy composition and saved state
+
+Herbivores compose Flee > SeekFood > Migrate > Wander; predators compose Hunt >
+Migrate > Wander. BehaviorStrategy.observe and PriorityBehavior's broadcast let
+migration see every perception tick even when a higher-priority behavior wins.
+Finding local food or recovering energy resets scarcity. Energy below 65% with no
+food in vision for eight seconds activates migration; an ID-based offset of up to
+0.95s spreads searches. A spatial query up to 384 tiles selects the nearest valid
+food (ID breaks ties). If none is indexed, deterministic coarse habitat probes
+select a traversable biome capable of hosting its configured food. The fallback
+seeks potential habitat, not a guaranteed food source. Waypoints last up to 45s;
+arrival within five tiles resets the search. Migrating animals remain WANDERING
+for existing animation compatibility. Every result passes through ObstacleAvoidance.
+No camera position or wall-clock time participates in migration.
+
+Migration uses recursive BehaviorData Mementos: scarcity duration and a
+MIGRATE_TARGET child containing x/y and travel lifetime. It consumes no new random
+stream. Save version 4 retains the record shape but identifies the expanded species
+vocabulary and deterministic plant schedule. SaveService upgrades versions 1/2 as
+before, then version 3 expands current/historical counters with zeros for missing
+species. Legacy behavior chains retain their saved strategy composition; newly
+created animals receive migration. Version-4 continuation restores waypoint,
+scarcity, avoidance, Random, tick phase and cooldowns exactly. Terrain and camera
+caches remain derived and unsaved. Historical balance rules from older versions
+are not reimplemented.
+
+### Deterministic scheduling and presentation
+
+All plants (near and far) update once per ten ticks at (tick-id) modulo 10, using
+0.5s accumulated lifecycle steps. This deliberately avoids any camera-dependent
+plant schedule; the coarse phase is restored from saved tick and stable ID. Plant
+reproduction is checked on those scheduled updates. Animals retain 20Hz updates
+unless the existing optional animal LOD is explicitly enabled; it remains off by
+default. World weather/hazards and dead collection still run each tick. Camera
+motion with animal LOD disabled cannot change the population or RNG sequence.
+As with existing coarse LOD, lifecycle events are quantized to the scheduled step.
+
+Factory and SpeciesConfig are the only species construction/configuration switches;
+no simulation species instanceof chain was added. Four distinct generated sprite
+shapes and colors participate in the existing atlas/state system. The placeholder
+page reserves a utility row after all species, avoiding frame/shadow overlap as
+species count grows. VisualSettings, graph groups/legends and the colored spawn
+selector include the new species. Stats uses compact text on small scaled panels
+so all ten species and essential counters fit. B toggles minimap dots: green-teal
+herbivores, coral predators, gold plants, with plants drawn first. Desktop sends
+published immutable EntityData lists to the view model at snapshot consumption;
+the minimap never reads the simulation owner's mutable entity collection.
+
+### Validation
+
+Tests cover seeded whole-world population/habitats/all quadrants, the density table,
+Factory subclasses, actual Shrub/Grass/Goat feeding and diet rules, camel drought
+adaptation, goat mountain capability/edge placement, migration activation/reset,
+active-waypoint JSON continuation, independent plant cadence, immutable biome
+reports, atlas coverage/unique shapes, grouped snapshot minimap data, and existing
+full-world save/load, thread replay and obstacle safety regressions. The ten-minute
+seed-42 test checks extinction at each death event and caps at every birth, writes
+minute-by-minute species/biome counts, and enforces average tick time below 40ms.
+The separate 5,000-animal stress test retains its original workload/budget.
+
+A real hidden LWJGL3 run verified all new artwork, colored spawn popup, seven-animal
+chart legend, B snapshot dots and essential Stats without scrolling at 960x640 / 1.5x.
+The exact per-minute report and measured counts/timings are in
+[POPULATION_12C.md](docs/POPULATION_12C.md).
+
+Final validation: `./gradlew build` passed **141 tests**, zero failures/errors/skips.
+Seed 42 starts with **1,994 animals + 5,593 plants = 7,587 entities**; after ten
+simulated minutes: **2,495 animals + 8,000 plants = 10,495**. No extinction or cap
+violation occurred. The 12,000-tick full-world run measured **19.590 ms average,
+95.268 ms maximum** (40ms average budget). The existing 5,000-animal benchmark
+measured **37.263 ms average** with its unchanged 30 warm-up / 100 measured ticks.
+Profiling excludes render/snapshot publication and report sampling; max includes
+JVM/GC/host effects. Deterministic continuation, legacy save upgrades and thread
+replay tests passed. `core/src` contains no libGDX imports; `git diff --check` passed.
+
+## Milestone 12D: physiological needs and social aggregates
+
+Core remains pure Java. Owner-thread decisions use fixed simulation time and seeded
+streams; rendering consumes published immutable EntityData and GroupData. The new
+systems add no camera or wall-clock input to simulation logic.
+
+| Class / source | OOP concept | Pattern / responsibility |
+| --- | --- | --- |
+| [SpeciesConfig.Needs / SocialKind](core/src/main/java/com/ecosphere/species/SpeciesConfig.java) | Encapsulation, immutable configuration | Per-species thirst rate, nocturnal flag, group kind and named physiology/social tunables. Camel's water rate is substantially lower. |
+| [BehaviorKind](core/src/main/java/com/ecosphere/behavior/BehaviorKind.java) | Abstraction | Vocabulary for the ordered, configurable behavior profile. |
+| [BehaviorProfiles](core/src/main/java/com/ecosphere/behavior/BehaviorProfiles.java) | Composition | Constructs a PriorityBehavior Composite from ordered data, preserving runtime strategy swapping. |
+| [DrinkBehavior](core/src/main/java/com/ecosphere/behavior/DrinkBehavior.java) | Interfaces, encapsulation | Strategy in urgent/normal slots; both use Animal's shared saved shoreline waypoint. |
+| [SleepBehavior](core/src/main/java/com/ecosphere/behavior/SleepBehavior.java) | Interfaces | Strategy chooses safe inactivity from WorldClock and local/shared threats, transitioning to SLEEPING. |
+| [HerdBehavior](core/src/main/java/com/ecosphere/behavior/HerdBehavior.java) | Composition | Strategy combines leader cohesion, separation from neighbors and leader-heading alignment. |
+| [PackBehavior](core/src/main/java/com/ecosphere/behavior/PackBehavior.java) | Composition | Strategy reuses social steering after higher-priority needs and feeding. |
+| [Herd](core/src/main/java/com/ecosphere/entity/Herd.java) | Encapsulation | Aggregate owns identity, guarded membership, oldest healthy leader and shared derived threat. |
+| [Pack](core/src/main/java/com/ecosphere/entity/Pack.java) | Inheritance, polymorphism | Aggregate specializes flank approach points and meal sharing, without animal-type dispatch in action logic. |
+| [SocialSystem](core/src/main/java/com/ecosphere/sim/SocialSystem.java) | Composition | Deterministic aggregate recruitment, cleanup, shared observations and ID-based restoration. |
+| [WaterLookup](core/src/main/java/com/ecosphere/world/WaterLookup.java) | Encapsulation | Lazy per-32x32-chunk index of exact land tile centers cardinally adjacent to ocean. |
+| [Animal / AnimalState](core/src/main/java/com/ecosphere/entity/Animal.java) | Encapsulation, State | Owns guarded DRINKING/SLEEPING transitions, thirst, dehydration, action interruption and shared water-target memory. |
+| [LivingThing](core/src/main/java/com/ecosphere/entity/LivingThing.java) | Encapsulation | Records parent ID and lifetime offspring count before publishing natural birth events. |
+| [SaveData.NeedData / GroupData / SocialData](core/src/main/java/com/ecosphere/sim/SaveData.java) | Immutability | Mementos retain thirst/timers/water destinations, aggregate identities/members/leader, and the next group ID. |
+| [EntityAnimationModel](view/src/main/java/com/ecosphere/view/EntityAnimationModel.java) | Encapsulation | Production frame states come directly from immutable entity records; independent animation clocks remain view-owned. |
+| [SocialDebugRenderer](view/src/main/java/com/ecosphere/view/SocialDebugRenderer.java) | Composition | V toggles snapshot-only leader links and the nearest animal's effective vision circle. |
+| [PlaceholderSprites / AnimationDefinition](view/src/main/java/com/ecosphere/view/PlaceholderSprites.java) | Encapsulation | Generated drink/sleep animations, zzz/drop icons, and an atlas utility row sized from actual frame totals. |
+
+### State, Strategy and Composite
+
+The default profile is data, not a nested need-selection tree:
+
+`FLEE → URGENT_DRINK → FOOD → DRINK → SLEEP → SOCIAL → MIGRATE → WANDER`.
+
+Herbivore's food strategy is SeekFood; Predator's is Hunt. SOCIAL constructs Pack
+cohesion for the configured pack kind, otherwise Herd cohesion (which is inapplicable
+without membership). BehaviorProfiles accepts an alternative ordered list, and
+Animal.setBehavior still replaces the entire Strategy at runtime. PriorityBehavior
+uses the first applicable result, including a deliberate zero-speed sleep/drink.
+Emergency threats or critical thirst interrupt a short eating/rest action; ordinary
+needs respect its duration. Sleep/Drink do not lock an action timer, so threats can
+wake/interrupt them on the next tick. All steering passes through ObstacleAvoidance.
+
+Thirst is normalized 0..1. SpeciesConfig owns all physiological parameters: normal
+thirsty 0.55, urgent 0.85, severe 0.95; desert/drought multipliers 1.8/1.7. Camels
+rise at 0.00025/s versus 0.0014–0.0022/s in other animals. Initial ID-based thirst
+variation avoids simultaneous searches without consuming RNG. Severe thirst
+multiplies energy drain; 45 seconds at maximum thirst is fatal, independently of
+energy supply. Depletion while severely thirsty is also DEHYDRATION.
+
+WaterLookup scans each requested chunk once, retaining compact shoreline coordinates.
+The cache is bounded by the finite world's 16,384 chunks and never loads ChunkManager
+or GPU resources. Searches choose the nearest land tile within the configured 128-tile
+radius, breaking equal distances by packed tile coordinate. Missing water is retried
+after eight sim seconds. Animal stores the destination/retry timer, shared by both
+Drink slots. Drinking requires occupation of that indexed shore tile, avoiding both
+water entry and floating-point arrival stalls; thirst falls at 0.22/s. The derived
+terrain index is not saved and its warmth never affects the chosen destination.
+
+Diurnal animals rest in the night half-day (fraction >=0.5); wolves/foxes are
+nocturnal and rest by day. Sleep reduces energy drain to 25% and vision to 35%.
+A visible predator prevents sleep, and Flee has first priority. Group alarms can
+wake members beyond their individual reduced vision. A safe current location is
+the rest spot; when threatened, the animal flees until a safe location is reached.
+
+### Herd and Pack as aggregate objects
+
+Deer, Goat and Camel form same-species herds of up to 12. Wolves form packs of 3–6;
+insufficient recruits remain lone hunters. Recruitment runs on a deterministic
+20-tick schedule, with stable nearest-distance/ID ordering. The oldest healthy
+member leads (energy >=35% and below urgent thirst), with lower ID breaking age
+ties; if every member is unhealthy, the oldest living member provides continuity.
+Death causes succession; undersized groups dissolve before the next group decision
+and can form again on a later recruitment pass. IDs are monotonic and saved.
+
+Membership is changed through the aggregate, never by exposing its mutable list.
+The aggregate owns its leader and derived threat/target; Simulation owns aggregate
+lifetimes. Animals hold a back-reference; saves replace those references with IDs.
+These are aggregate objects rather than a second entity inheritance hierarchy.
+Herd refresh and animal decisions share one immutable Perception per scheduled
+animal per tick, avoiding duplicate spatial scans. All group decisions are prepared
+before individual movement, using the same position/vision observation phase.
+
+Any member's observed predator broadcasts an alarm, so the entire herd's Flee slot
+responds. Follower steering combines cohesion toward the leader, neighbor separation
+and the leader's previous heading. The leader can choose its own need, migration or
+wander target. A pack pools prey sightings, and Hunt uses its shared target. Members
+approach different deterministic angular offsets, then close directly inside the
+catch radius. A successful catch is consumed once; gain is shared among living,
+non-full members within 64 tiles. Per-member energy clamps prevent energy creation;
+excess beyond a full member's capacity is lost. Lone wolves use ordinary direct Hunt.
+
+### Ancestry, Mementos and view ownership
+
+LivingThing.getParentId returns 0 for founders; childCount is lifetime offspring,
+including dead offspring. Both plants and animals record lineage before BORN. Parent
+IDs remain meaningful after removal, without retaining parent object references.
+
+Save version **5** adds need/lineage/aggregate records. Saved state includes every
+water destination/retry, thirst and severe-thirst time, SLEEPING/DRINKING state,
+existing action/avoidance/migration/RNG memory, stable group/member ordering and next
+group identity. Restoration first creates entities, then reconstructs aggregates
+through the guarded membership API. Shared threat/target, per-tick perception and
+shoreline caches are derived again before the next decision. No extra RNG is consumed.
+Older saves get empty lineage/groups, zero thirst and a dehydration counter; their
+built-in behavior profiles gain the new slots while existing Wander/Migrate memory
+and random streams are retained. Historical pre-12D balance rules are not emulated.
+
+Desktop forwards immutable published records to the animated renderer. Drink/sleep
+poses and icons read those state records; view timers never update physiology.
+The inspector uses the existing snapshot-owned presentation copy for thirst, group
+ID/size, pack role and lineage. Stats includes dehydration deaths. V's debug drawing
+reads immutable GroupData/EntityData and cannot influence membership or vision.
+
+### Validation
+
+Focused tests cover cached exact shore lookup, thirst/desert/drought/camel differences,
+quenching on valid land, dehydration with replenished energy, sleeping/night/waking,
+nocturnal rest, succession/shared fleeing, flank points/kill sharing, actual priority
+ordering and runtime swapping, group recruitment, ancestry, active drinking and
+sleep/group JSON continuation, and version-4 migration preserving Wander state.
+View tests cover distinct generated poses and immutable published sleep state.
+The existing navigation-only regression explicitly excludes sleep from its ordered
+profile; deliberate rest must not masquerade as blocked navigation. The dense
+5,000-animal test also disables sleep to preserve its active-movement workload.
+An initial duplicate group/individual perception scan measured 62.584ms there;
+sharing observations reduced the same test to 40.460ms on the focused run, under
+its unchanged 50ms limit. The full-world ten-minute test retains the 40ms average
+budget and prints all species each minute and every animal state at minute 10.
+Final whole-suite results and the balance table are recorded in
+[POPULATION_12D.md](docs/POPULATION_12D.md).
+
+Final `./gradlew build`: **155 tests passed**, no failures/errors/skips. Seed 42
+retained all ten species through ten simulated minutes with no cap violation.
+Initial population: **7,587**; final: **10,500** (2,500 animals, 8,000 plants).
+Whole-world tick timing: **17.470ms average / 122.709ms max**, under the 40ms
+average budget. The full-suite dense 5,000-active-animal result was **47.660ms**
+average (its existing 50ms limit); focused-run timing was 40.460ms. These are
+machine/JVM-dependent observations, not maximum-latency guarantees. Minute-10
+states: Wandering 2,243; Fleeing 53; Hunting 121; Eating 1; Resting 0; Drinking 21;
+Sleeping 61; Dead 0 (dead entities are removed). Full data: POPULATION_12D.md.
+
+A hidden LWJGL3 smoke check used isolated paused fixtures, prepared through the
+simulation command queue, to display DRINKING/SLEEPING, drop/zzz icons, thirst and
+pack leader fields. It checked V rendering, 960x640 / 1.5x essential Stats including
+Dehydration without scrolling, no GL errors, and joined worker shutdown. Sleep
+icons anchor to the lying pose; leader links remain visible when just one endpoint
+is on screen. No libGDX import appears in core, and `git diff --check` passes.
+
+## Milestone 12E: carrion, scavenging and seasons
+
+| Class / source | OOP concept | Pattern / responsibility |
+| --- | --- | --- |
+| [Carcass](core/src/main/java/com/ecosphere/entity/Carcass.java) | Encapsulation, interfaces | Edible domain entity with guarded finite energy and a decay timer. It is not a LivingThing. |
+| [CarcassSystem](core/src/main/java/com/ecosphere/sim/CarcassSystem.java) | Composition | Owns capped bodies, separate IDs, nearest-carrion lookup and temporary nutrient patches. |
+| [ScavengeBehavior](core/src/main/java/com/ecosphere/behavior/ScavengeBehavior.java) | Interfaces | Strategy pursues and consumes carrion after live-food attempts. |
+| [Vulture](core/src/main/java/com/ecosphere/species/Vulture.java) | Inheritance, polymorphism | Predator specialization with no live prey, wide vision and flight traversal overriding terrain restrictions. |
+| [Season](core/src/main/java/com/ecosphere/sim/Season.java) | Abstraction | Spring/summer/autumn/winter State vocabulary. |
+| [SeasonSystem](core/src/main/java/com/ecosphere/sim/SeasonSystem.java) | Encapsulation | Derives the current State from simulation time; no extra RNG or mutable phase. |
+| [SeasonEffects](core/src/main/java/com/ecosphere/sim/SeasonEffects.java) | Immutable configuration | Cached seasonal modifiers and named carcass/nutrient balance settings. |
+| [SaveData ecological records](core/src/main/java/com/ecosphere/sim/SaveData.java) | Immutability | EcologyData, CarcassData and NutrientData preserve all causal carrion state. |
+| [EcologyRenderer](view/src/main/java/com/ecosphere/view/EcologyRenderer.java) | Composition | Reads immutable records to draw fading bones and subtle seasonal tint, never live owner objects. |
+
+### Carrion and nutrients
+
+Simulation binds a death callback to every owned Animal, including restored animals.
+Every DeathCause, including manual removal, creates a carcass exactly once at death.
+This happens before DIED cleanup, so a successful hunter consumes the newly created
+Edible body and shares that same finite energy through Pack.shareMeal. A second
+hunter cannot consume the dead prey again. Standalone unit-test animals without a
+world service retain their isolated Edible contract. Carcass energy is current body
+size times 30; life is 150 decay seconds. Seeded terrain temperature speeds decay,
+with an additional summer multiplier. Consumed carcasses disappear on cleanup;
+rotted bodies leave a 120-second nutrient patch within 12 tiles. Active rotting
+bodies also enrich nearby grass by 20% of base growth. Nutrients do not override
+winter, snow or drought growth suppression, and do not fertilize trees/shrubs.
+Bodies and nutrient patches each cap at 256, evicting the oldest entry on overflow.
+
+Carcasses have a separate monotonic ID namespace and collection, so living-species
+counts/caps and ancestry remain unchanged. The capped carrion search scans at most
+256 bodies rather than all living entities. Vultures use wide 160-tile vision,
+only carrion, and flight that permits ocean/mountain traversal while retaining
+world bounds. Existing predators prefer live food, then scavenge if hungry.
+The ordered Composite profile is now Flee > Urgent Drink > Food > Scavenge > Drink
+> Sleep > Social > Migrate > Wander. Herbivores' scavenging slot is inapplicable.
+The species factory, initial density table, atlas fallback, spawn colors and graph
+legend include Vulture. No type-dispatch chain was added to movement.
+
+### Seasonal State and persistence
+
+A season lasts three 120-second simulation days (360 seconds), configurable in
+SeasonEffects. The twenty-minute run spans all four States: Spring 0–359s, Summer
+360–719s, Autumn 720–1079s, Winter from 1080s. Spring increases growth/birth chance;
+summer increases thirst/decay; autumn doubles tree seed attempts and raises the
+hunger threshold so animals maintain higher energy reserves. Winter stops grass
+growth/reproduction, raises energy drain, lowers birth chance, and converts natural
+clear regional weather to snow on additional non-ocean/non-desert biomes. Explicit
+forced weather and disaster overrides retain precedence. All modifiers compose
+with existing regional weather without consuming RNG. Optional hibernation was
+not introduced.
+
+Save version 6 stores carcass identities/energy/decay, nutrient positions/lifetimes
+and the next carcass ID. Season is an exact function of the already saved clock,
+so no redundant mutable phase can drift. Version-5 migration adds empty ecology,
+missing Vulture counters/history entries and the Scavenge slot in built-in profiles;
+existing behavior RNG/waypoint state is retained. Older migrations continue first.
+Derived searches and visual state are not persisted. Current-version replay is
+verified across the Spring/Summer boundary with an active carcass.
+
+Desktop passes EcologyData snapshots to EcologyRenderer. Carcasses use generated
+ivory bones fading by decay lifetime, vultures use distinct generated wing frames.
+A low-alpha green/warm/orange/white overlay indicates Spring/Summer/Autumn/Winter.
+The top bar and Stats show season; Stats also shows carcass count. PopulationGraph
+reconstructs labeled season-change markers from saved simulation time alongside
+its existing disaster markers. UI/rendering never advance seasons or decay.
+
+Tests cover death/decay/caps, carrion consumption, flight, real nutrient growth,
+nutrient Mementos, exact seasonal boundaries, winter growth suppression, forced
+weather precedence, ordered priorities and ecological JSON continuation. Existing
+seed replay, pack sharing, full save/load and threading tests also run. The headless
+balance regression now runs 24,000 ticks, checking every species/cap at each minute
+and carcass capacity; report: [POPULATION_12E.md](docs/POPULATION_12E.md).
+
+Final validation: `./gradlew build` passed **162 tests**, zero failures/errors/skips.
+The 24,000-tick seed-42 run covered all four seasons with no extinction or cap
+violation: **33.284ms average / 152.305ms maximum** (40ms average budget), ending
+with **8,762 living entities and 57 carcasses**. Carcasses stayed within 256.
+These measurements exclude rendering/publication, include test observers and
+JVM/GC/host effects, and are not maximum-latency guarantees. Exact minute data is
+in POPULATION_12E.md. A real hidden LWJGL3 fixture verified a vulture and generated
+bones from immutable snapshots, winter tint, season in the top bar and labeled
+Autumn/Winter graph markers, with no GL errors and normal joined shutdown.
+`core/src` contains no libGDX imports; `git diff --check` passed.
+
+## Save/load crash repair (no new features)
+
+The reproduced failure was `Animal.restoreAnimal` rejecting "Invalid drinking
+location". Finishing a drink reduces thirst to zero and clears the water target;
+the state can remain DRINKING until the next decision. That is a valid end-of-tick
+Memento, used by both disk saves and render snapshots. Restore now retains that
+zero-thirst state exactly. A positive-thirst DRINKING state without a destination
+falls back to WANDERING. This changes restoration only, not simulation decisions.
+
+| Class / source | OOP concept | Pattern / responsibility |
+| --- | --- | --- |
+| [SaveService](core/src/main/java/com/ecosphere/sim/SaveService.java) | Encapsulation | Memento caretaker normalizes missing/null optional records before sequential v1→v2→v3→v4→v5→v6 migrations. Unknown versions, malformed required data and corrupt random streams remain clear errors. |
+| [Animal](core/src/main/java/com/ecosphere/entity/Animal.java), [LivingThing](core/src/main/java/com/ecosphere/entity/LivingThing.java) | Inheritance, guarded encapsulation | Restore safe optional defaults and validate saved references without invoking updates or consuming the simulation RNG. |
+| [SocialSystem](core/src/main/java/com/ecosphere/sim/SocialSystem.java) | Aggregate encapsulation | Discards absent/invalid groups and members; surviving members elect a valid leader. Historical allocated parent identities remain valid after the parent dies. |
+| [CarcassSystem](core/src/main/java/com/ecosphere/sim/CarcassSystem.java) | Aggregate encapsulation | Missing ecological state restores as an empty aggregate. |
+| [EcoSphereApplication.WorldBundle](desktop/src/main/java/com/ecosphere/desktop/EcoSphereApplication.java) | Composition, encapsulation | Stages the restored world, immutable presentation copy and graphics before committing replacement. Validation failures dispose the candidate, retain the current world and display `Load failed: <reason>`. |
+
+Missing needs, cooldowns, lineage, action state, steering, behavior/navigation
+memory, social/ecological state and LOD receive deterministic defaults. Actual
+non-null invalid lifecycle values remain corruption errors. Live food targets that no longer resolve are cleared. Parent references and
+navigation memory must refer to allocated-ID history: remembered deceased targets
+are valid causal state and are preserved, while never-allocated IDs are cleared. Failed restores do not advance the active clock. Current complete v6
+Mementos retain their saved state and independent random streams exactly.
+
+Worker load errors and render-thread revalidation errors share the visible error
+boundary. Successful messages appear only after installation. Startup slot metadata
+is protected too; the launcher does not automatically load a slot. Failed candidates
+never stop the existing worker; successful replacements join it before disposing its
+resources. Render snapshot restore errors are caught so they cannot exit the app.
+
+[SaveCompatibilityTest](core/src/test/java/com/ecosphere/sim/SaveCompatibilityTest.java)
+covers all five legacy versions, missing/null/partial optional records, direct
+snapshot defaults, dangling group/target/lineage references, corrupt entities,
+continued execution after a rejected queued load, exact resumed replay, and the
+precise drinking-completion tick. The compatibility suite includes 13 focused regressions. Presentation
+snapshots retain allocated historical IDs so deceased parents are not incorrectly
+discarded as dangling. Before the repair, the legacy/optional regression
+suite failed, and reinstating the old drinking guard reproduced its exact exception.
+A real LWJGL3 render-loop check verified corrupt startup metadata, errors at both
+load stages, the on-screen message, ongoing old-world ticks, successful replacement
+and joined shutdown. No libGDX imports were added to core.
+
+Final repair validation: `./gradlew build` passed **175 tests**, zero failures,
+errors or skipped tests, including all 13 compatibility regressions and the
+existing full-state/random-command replay tests. The LWJGL3 recovery check also
+passed against the final restore code. `git diff --check` passed.
+
+## Milestone 12F: balance and performance
+
+### Diagnosis and balance
+
+The seed-42 baseline was reproduced with a death-event CSV and Java Flight
+Recorder. Between 900 and 960 seconds, rabbits changed from 1,006 to 270:
+19 births minus 752 OLD_AGE deaths minus 3 STARVATION deaths. Of the old-age
+deaths, 644 surviving founders died together at 900.05s; another 108 rabbits
+born early in the run reached the same 900-second lifespan during that minute.
+No disaster was triggered, and the season stayed Autumn throughout. This was a
+synchronized-founder initialization artifact, rather than a weather or disaster
+kill. The lifecycle's fixed maximum-age rule itself was functioning correctly.
+The event evidence is in [12F_RABBIT_EVENTS.csv](docs/12F_RABBIT_EVENTS.csv).
+
+Founders now start with seeded ages at 10–75% of their species' lifespan,
+80–98% energy, and distributed reproduction cooldowns. Newborns and manual spawn
+retain their existing lifecycle contracts. Initial targets are 1,600 animals and
+2,600 plants, with lower per-biome densities and adjusted species proportions.
+Rabbit lifespan, birth chances, energy thresholds, local crowding, plant spreading,
+predator speeds/catch chances and feeding thresholds are tuned together. Seasonal
+growth suppression and the four-season schedule still apply. Grass has a larger
+local competition radius and can spread beyond its immediate parent clump;
+food availability limits grazers, which in turn feed predators and scavengers.
+There is no scripted population floor, replenishment or clock-driven kill.
+
+Species hard caps are reduced. The outer budgets (4,000 animals, 6,000 plants)
+are deliberately above the sum of the species limits, so they cannot impose the
+old shared plateau at 2,500 animals. Both the per-species and outer caps are
+safety guards; the regression measures every tick's time at each species cap.
+
+### Profile-driven implementation
+
+| Class / source | OOP concept | Pattern / performance responsibility |
+| --- | --- | --- |
+| [PopulationConfig](core/src/main/java/com/ecosphere/sim/PopulationConfig.java), [SpeciesConfig](core/src/main/java/com/ecosphere/species/SpeciesConfig.java) | Encapsulated configuration | Regional initialization, birth/food/predation parameters, safety limits and fixed warm-up budgets. |
+| [WorldPopulator](core/src/main/java/com/ecosphere/sim/WorldPopulator.java), [LivingThing](core/src/main/java/com/ecosphere/entity/LivingThing.java) | Composition, guarded encapsulation | Initialize founder ages/energy/cooldowns without calling lifecycle updates. |
+| [SpatialGrid](core/src/main/java/com/ecosphere/world/SpatialGrid.java) | Encapsulation | A direct bucket table with per-row occupancy masks skips empty world cells. Sparse hashing remains for arbitrary coordinates. Membership records are reused on movement; insertion-ordered array lists support allocation-free indexed bucket scans. |
+| [TerrainSurface](core/src/main/java/com/ecosphere/world/TerrainSurface.java) | Abstraction, immutable values | Exact elevation-only water/land/mountain projection; movement and shoreline checks skip climate layers. |
+| [SimplexNoise](core/src/main/java/com/ecosphere/gen/SimplexNoise.java) | Encapsulation, interface implementation | Integral cell indexing avoids floating-point remainder in the normal world range, retaining the original fallback for wide coordinates. A pre-optimization binary fingerprint checks exact results. |
+| [TerrainGenerator.TileCache](core/src/main/java/com/ecosphere/gen/TerrainGenerator.java) | Encapsulation, immutable values | Bounded direct-map memoization for standard seeded terrain, with thread-confined keys/tiles; cache collisions and cache warmth cannot alter terrain. |
+| [Perception](core/src/main/java/com/ecosphere/behavior/Perception.java), [Animal](core/src/main/java/com/ecosphere/entity/Animal.java) | Composition, Strategy input | Reuse per-animal candidate/threat/food/peer buffers and expose read-only views. Refresh every scheduled decision before movement. |
+| [CarcassSystem](core/src/main/java/com/ecosphere/sim/CarcassSystem.java), [PriorityBehavior](core/src/main/java/com/ecosphere/behavior/PriorityBehavior.java) | Aggregate ownership, polymorphism | Indexed loops avoid transient stream/comparator/iterator objects. Carrion lookup preserves radius inclusion and distance/ID ties. |
+| [SocialSystem](core/src/main/java/com/ecosphere/sim/SocialSystem.java), [Herd](core/src/main/java/com/ecosphere/entity/Herd.java) | Aggregate encapsulation | Recruitment uses id modulo tick phase instead of one batch; leader election uses direct loops and stable age/ID ties. |
+| [WaterLookup](core/src/main/java/com/ecosphere/world/WaterLookup.java) | Encapsulation, derived cache | Warm eight exact shoreline chunks per tick, starting near founders and then covering the remaining world. Cold synchronous fallback retains exact search results. |
+| [Simulation](core/src/main/java/com/ecosphere/sim/Simulation.java) | Composition, Template Method clients | Environmental getters remain current every tick; plant growth retains its deterministic cadence and moving grid membership is updated incrementally. An isolated, independent-RNG scratch world primes hot code once during initialization. |
+
+The old spatial-key conditional combined a boxed Long and primitive long. Java unboxed
+then reboxed the cached key on every lookup. JFR attributed about 50.6GB of weighted
+allocation samples to that path across the reproduced run. Weather's packed-key
+map, freshly allocated perceptions and copied social lists added further pressure.
+Repeated terrain/shoreline sampling and hash-bucket queries dominated CPU samples.
+The reproduced worst tick was 210.38ms, with no births/deaths and only 4ms of GC;
+the maximum recorded GC pause was 8.91ms. The worst three ticks were away from
+season boundaries and had no births/deaths. Mass carcass creation was therefore
+not the explanation for those observed peaks. The earlier historical 152ms tick
+had no retained trace; the reproduced profile, rather than that unrecorded sample,
+provides the causal evidence for these optimizations.
+
+Memoization is bounded and thread-confined. Search queues, occupancy masks,
+perception buffers and warm-up progress are derived, not saved state. All decisions
+still use fixed steps, seeded random streams and stable ordering; profiling time
+never feeds back into decisions. Startup kernel preparation uses a separate world
+and RNG and restores the caller's WorldClock. HotSpot compiler workers are bounded to two in the desktop launcher and core tests
+to reduce background compiler contention. A small initial shoreline prefix is
+prepared during initialization, with the remainder budgeted across ticks.
+Initialization time is reported
+separately; all 24,000 real-world ticks, including the first, are measured.
+The seeded scratch world advances 512 ticks using its own random stream; the real
+world primes 128 shoreline chunks before starting. Its 262,144-slot terrain memo
+can hold a partial elevation result and complete the climate layers only when
+needed. The scheduled timestep is computed once per entity per tick and reused
+through the unchanged movement/lifecycle phases.
+
+Save format remains v6. Founder age/energy/cooldowns already exist in the Memento;
+no extra causal cache state is required. Valid older worlds above reduced limits
+can still load up to their historical limits, with further births/spawns blocked
+until they fall below the new caps. Complete state/random-command replay and the
+save/load crash regressions continue to run.
+
+The two-seed 24,000-tick regressions check every species for extinction/cap use,
+animal totals throughout the run, all four seasons, carcass limits and average/max
+latency. They emit per-minute populations plus occupied-biome tables at minutes
+0, 5, 10, 15 and 20. Results and measurement conditions are consolidated in
+[POPULATION_12F.md](docs/POPULATION_12F.md). Additional tests cover spatial-index
+masks versus brute force, scratch-buffer refresh, concurrent/evicted terrain
+cache reads, shoreline warm-up equivalence, founder replay and older over-cap saves.
+
+The long checks run in `:core:populationBalanceTest`, a fresh 768MiB JVM with two
+compiler workers, and remain a dependency of `check`/`build`. This isolates their
+wall-clock measurements from unrelated test fixtures' heap/compiler history.
+The strict 30ms average and 60ms maximum assertions still cover all 24,000 ticks
+per seed; initialization and its isolated scratch world are reported separately.
+
+Final validation: `./gradlew build` passed **188 tests**, zero failures, errors or
+skips. The two twenty-minute runs measured **5.034/24.110ms** average/maximum for
+seed 42 and **8.560/44.999ms** for seed 7. All eleven species survived, with zero
+time at species caps. Table checks reconciled every species across all 80 biome
+rows with the 42 minute samples. Deterministic state/event history, save/load
+continuation, compatibility and the core libGDX scan passed. The history regression
+primes the isolated JVM before balance measurements; a separate cold-process check
+reported 10.13s initialization and 16.180/37.938ms over its first 1,200 real ticks.
+
+## Pre-12B presentation restoration
+
+`git log --all`, `git reflog` and `git show` identify `5cb0d01` (Milestone 12A) as
+the last committed state before 12B. There is no 12B commit: presentation work and
+12C–12F are mixed in the working tree. The restoration compares those files with
+that exact revision and selectively reapplies later presentation consumers.
+The current presentation sources were backed up before editing; hashes were
+recorded for all 132 non-build core files. No core source, test or build file is
+part of this restoration.
+
+| Source | OOP concept | Restored responsibility and retained additions |
+| --- | --- | --- |
+| [GameUi](ui/src/main/java/com/ecosphere/ui/GameUi.java) | Composition and encapsulation | Original upper-left Inspector, lower-left Controls, upper-right Stats, lower-center graph and status label. TAB toggles Controls only; panels and graph can coexist. Removes sidebar, top bar, UI scale and hover tooltip. UI-first gesture capture is retained. |
+| [ControlPanel](ui/src/main/java/com/ecosphere/ui/ControlPanel.java) | Command clients through composition | Restores all pause/speed/map tools, weather override, Drought/Blizzard/Wildfire/Meteor/Plague and Save/Load/New World sections in the original scroll area. Both species selectors include all eleven species with their current colors. |
+| [InspectorPanel](ui/src/main/java/com/ecosphere/ui/InspectorPanel.java) | Read-only snapshot projection | Original 250x300 bounds and Follow control; its body scrolls so thirst, sleeping/drinking state, herd ID/size, pack role and ancestry remain accessible. |
+| [StatsPanel](ui/src/main/java/com/ecosphere/ui/StatsPanel.java) | Observer data consumer | Restores the original scrolling statistics panel. Enum iteration retains every species and death cause, including dehydration; season, carcasses, weather, disasters, births and time/day remain. |
+| [PopulationGraph](ui/src/main/java/com/ecosphere/ui/PopulationGraph.java), [PopulationGraphModel](ui/src/main/java/com/ecosphere/ui/PopulationGraphModel.java) | Observer and immutable projection | Restores up-to-600x228 bounds at the original lower-center location. Keeps separate Animals/Plants maxima, linear/log mode, all eleven legend entries across the groups, disaster and season markers. |
+| [CameraController](view/src/main/java/com/ecosphere/view/CameraController.java), [CameraSettings](view/src/main/java/com/ecosphere/view/CameraSettings.java) | Encapsulation of view input | CameraController matches the historical source: viewport height 180, initial zoom 1, limits 0.25–2, wheel factor 1.15. Original acceleration 1440, damping 12 and zoom easing 12 are unchanged. Cursor anchoring, drag and world/cache clamping remain. |
+| [VisualSettings](view/src/main/java/com/ecosphere/view/VisualSettings.java), [AnimatedEntityRenderer](view/src/main/java/com/ecosphere/view/AnimatedEntityRenderer.java) | Encapsulation and composition | Uses unmodified species sizes (1x), no 12B outline passes, dots from zoom 1.4 with a two-pixel minimum. Keeps later snapshot handoff, social debug links, new species, sleep/drink poses/icons, baby scaling and death presentation. |
+| [DecorationLayer](view/src/main/java/com/ecosphere/view/DecorationLayer.java), [Minimap](view/src/main/java/com/ecosphere/view/Minimap.java) | Resource ownership and encapsulation | Removes decorative-tree outline passes; restores 200px minimap size, keeping background generation/placeholder, camera navigation and snapshot population dots on B. |
+| [EcoSphereApplication](desktop/src/main/java/com/ecosphere/desktop/EcoSphereApplication.java) | Composition and Producer-Consumer | Normal camera returns to world center. Demo restores (2048,1984) and an open graph with C tour. Atomic candidate installation, queued commands, load-error boundaries, on-screen messages, seasonal/carcass renderer and joined worker shutdown remain. |
+
+At 1280x720 the original bounds are Inspector `(12,372,250,300)`, Controls
+`(12,92,250,268)`, Stats `(1034,380,234,292)`, graph `(278,16,600,228)`. Original
+resize formulas keep panels and graph clear of the 200px minimap at 960x640 too.
+Controls/Inspector/Stats scroll rather than hiding the later fields. H documents
+TAB, G, B, V and the original F3 quality control; tick/snapshot/FPS diagnostics are
+in the original status label. There is no UI-scale dropdown or F12 debug toggle.
+
+Save format, deterministic streams, balance, LOD schedules, habitats, migration,
+needs, groups, ecology, seasons and performance changes in core remain untouched.
+SaveLoadPanel retains the original widget sizing while application/core load-error
+handling remains in place. Shared species swatches, the generated extended atlas,
+season tint and carcass sprites are retained. Previous 12B screenshots document
+the historical layout and are not current reference images.
+
+Verification: the changed view/UI suites reran successfully (32 view and 6 UI
+tests), and `./gradlew build` passed with all 188 test results passing and zero
+failures/errors/skips. Core's 150 existing checks, including the two-seed balance
+regressions, remained up-to-date because all 132 non-build core files matched their
+pre-restoration SHA256 hashes. Every existing view/UI test file remains; the 12B
+default-camera regression now asserts the restored viewport and zoom limits.
+`git diff --check` and the core libGDX scan passed.
+
+Real hidden-window LWJGL3 checks verified selection, follow, pause/speed buttons,
+spawn/remove, captured UI drags and minimap clearance at 1280x720 and 960x640.
+A rendered restoration check verified exact historical panel bounds, simultaneous
+graph/Controls visibility, all eleven spawn/plague options, the later Inspector
+and Stats fields, all disaster/save/new-world buttons, both graph groups and modal
+help. The demo check confirmed seed 42, 1x speed, original position/open graph and
+C tour start/stop. Load recovery checks confirmed corrupt startup metadata and
+worker/render-stage load failures keep the old world running, show the error,
+and permit a later successful replacement with joined shutdown. No GL errors
+occurred. Local review images are `build/ui-rollback/restored-panels.png` and
+`build/demo-11.png`; these are verification artifacts, not runtime assets.

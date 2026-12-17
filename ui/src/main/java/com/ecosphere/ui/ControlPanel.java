@@ -30,7 +30,7 @@ public final class ControlPanel extends Table {
             speedRow.add(button).growX().height(29).padRight(3);on(button,()->simulation.setSpeed(speed));
         }
         content.add(speedRow).growX().padTop(6).row();
-        SelectBox<SpeciesType> species=new SelectBox<>(skin);species.setItems(SpeciesType.values());species.setSelected(tools.spawnSpecies());
+        SpeciesSelectBox species=new SpeciesSelectBox(skin);species.setSelected(tools.spawnSpecies());
         content.add(species).growX().height(30).padTop(10).row();
         species.addListener(new ChangeListener(){@Override public void changed(ChangeEvent event,Actor actor){tools.setSpawnSpecies(species.getSelected());tools.setTool(WorldInteractionController.Tool.SPAWN);}});
         Table modeRow=new Table();
@@ -59,7 +59,7 @@ public final class ControlPanel extends Table {
         }
         content.add(areas).growX().padTop(5).row();
         content.add(new Label("Wildfire / Meteor: click map",skin)).left().padTop(4).row();
-        SelectBox<SpeciesType> plagueSpecies=new SelectBox<>(skin);plagueSpecies.setItems(SpeciesType.values());
+        SpeciesSelectBox plagueSpecies=new SpeciesSelectBox(skin);
         content.add(plagueSpecies).growX().height(30).padTop(8).row();
         TextButton plague=new TextButton("Plague: selected species",skin);on(plague,()->simulation.triggerDisaster(new Plague(simulation,plagueSpecies.getSelected())));
         content.add(plague).growX().height(30).padTop(4).row();

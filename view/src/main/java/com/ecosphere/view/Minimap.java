@@ -35,7 +35,11 @@ public final class Minimap extends InputAdapter implements Disposable {
     private BitmapFont font;
     private Texture white;
     private Texture texture;
+    private final MinimapPopulationModel population=new MinimapPopulationModel();
+    private boolean showPopulation;
     private boolean visible = true;
+    public void setPopulation(java.util.List<com.ecosphere.sim.SaveData.EntityData> snapshot) { population.update(snapshot); }
+    public boolean populationVisible() { return showPopulation; }
     private boolean failed;
     private boolean disposed;
     private int capturedPointer = -1;
@@ -108,6 +112,14 @@ public final class Minimap extends InputAdapter implements Disposable {
         } else {
             batch.draw(texture, left, MARGIN, side, side);
         }
+        if(showPopulation)for(var dot:population.dots()) {
+            float dx=left+(float)dot.x()*(side-2),dy=MARGIN+(float)dot.y()*(side-2);
+            int rgb=dot.group().color();boolean plant=dot.group()==MinimapPopulationModel.Group.PLANTS;
+            float diameter=plant?1:dot.group()==MinimapPopulationModel.Group.PREDATORS?2:1.5f;
+            if(!plant){batch.setColor(0,0,0,.5f);batch.draw(white,dx-.5f,dy-.5f,diameter+1,diameter+1);}
+            batch.setColor((rgb>>16&255)/255f,(rgb>>8&255)/255f,(rgb&255)/255f,plant?.65f:1);batch.draw(white,dx,dy,diameter,diameter);
+        }
+        if(showPopulation){font.setColor(.45f,.93f,.74f,1);font.draw(batch,"Herb",left,MARGIN+side+14);font.setColor(1,.44f,.37f,1);font.draw(batch,"Pred",left+48,MARGIN+side+14);font.setColor(.94f,.84f,.49f,1);font.draw(batch,"Plant",left+96,MARGIN+side+14);font.setColor(1,1,1,1);}
         float x0 = left + (float) projection.toPixel(camera.position.x - camera.viewportWidth * camera.zoom / 2, side);
         float y0 = MARGIN + (float) projection.toPixel(camera.position.y - camera.viewportHeight * camera.zoom / 2, side);
         float x1 = left + (float) projection.toPixel(camera.position.x + camera.viewportWidth * camera.zoom / 2, side);
@@ -170,6 +182,7 @@ public final class Minimap extends InputAdapter implements Disposable {
 
     @Override
     public boolean keyDown(int keycode) {
+        if(keycode==Input.Keys.B){showPopulation=!showPopulation;return true;}
         if (keycode != Input.Keys.M) { return false; }
         visible = !visible;
         return true;

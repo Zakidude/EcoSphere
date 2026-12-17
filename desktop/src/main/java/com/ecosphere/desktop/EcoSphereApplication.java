@@ -44,7 +44,7 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         @Override public java.util.List<SaveService.SlotInfo> slots() { return slots; }
         @Override public int selectedSlot() { return selectedSlot; }
     };
-    private final OrthographicCamera camera = new OrthographicCamera();
+    private OrthographicCamera camera = new OrthographicCamera();
     private ChunkManager chunks;
     private CameraController controls;
     private MapRenderer renderer;
@@ -60,7 +60,9 @@ public final class EcoSphereApplication extends ApplicationAdapter {
     private long consumed=-1;
     private long consumedEvents;
     private final java.util.concurrent.ConcurrentLinkedQueue<String> messages=new java.util.concurrent.ConcurrentLinkedQueue<>();
-    private final java.util.concurrent.atomic.AtomicReference<com.ecosphere.sim.SaveData> replacement=new java.util.concurrent.atomic.AtomicReference<>();
+    private record Replacement(com.ecosphere.sim.SaveData state,String message) { }
+    private final java.util.concurrent.atomic.AtomicReference<Replacement> replacement=new java.util.concurrent.atomic.AtomicReference<>();
+    private com.ecosphere.view.EcologyRenderer ecologyRenderer;
     private AnimatedEntityRenderer entityRenderer;
     private WeatherRenderer weatherRenderer;
 
@@ -74,47 +76,58 @@ public final class EcoSphereApplication extends ApplicationAdapter {
 
     @Override
     public void create() {
-        slots=saves.slots();Simulation initial=new Simulation(seed);initial.populate();installWorld(initial);
+        try{slots=saves.slots();}catch(RuntimeException error){messages.add(loadFailure(error));}
+        Simulation initial=new Simulation(seed);initial.populate();installWorld(initial);
     }
-    private void installWorld(Simulation replacement) {
-        long replacementSeed=replacement.seed();
-        if(runner!=null)runner.close();
-        disposeWorld();
-        runner=new SimulationRunner(replacement);
-        simulation=Simulation.restore(runner.latest().state());simulation.attachCommands(runner::submit);seed=replacementSeed;
-        consumed=-1;consumedEvents=0;runner.start();
-        TerrainGenerator terrain=simulation.terrain();chunks=simulation.chunks();camera.zoom=1;
-        entityRenderer = new AnimatedEntityRenderer(simulation);
-        weatherRenderer = new WeatherRenderer(simulation,visuals,seed);
-        controls = new CameraController(camera, WORLD_SIZE, chunks.maxChunks());
-        controls.resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-        renderer = new MapRenderer(chunks,terrain,seed,WORLD_SIZE,visuals);
-        decorations=new DecorationLayer(renderer.textureCache(),visuals);
-
-        minimap = new Minimap(terrain, WORLD_SIZE, controls);
-        minimap.resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-        worldTools=new WorldInteractionController(simulation,camera,controls);
-        ui=new GameUi(simulation,worldTools,new InputMultiplexer(tour,visuals,new SimulationControls(simulation),entityRenderer),actions);
-        ui.resize(Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
-        tour.stop();
-        if(demoMode){var start=tour.start();controls.moveTo(start.x(),start.y());ui.showPopulationGraph(true);ui.showMessage("Demo: C camera tour, G graph, H help");}
-        worldTools.setBlocked((x,y)->ui.blocksPointer(x,y) || minimap.hitTest(x,y));
+    /** Stages validation and all graphics before touching the running world or its input processor. */
+    private final class WorldBundle {
+        private SimulationRunner runner;private Simulation simulation;private OrthographicCamera camera;
+        private CameraController controls;private MapRenderer renderer;private DecorationLayer decorations;
+        private Minimap minimap;private WorldInteractionController tools;private GameUi ui;
+        private AnimatedEntityRenderer entities;private WeatherRenderer weather;private com.ecosphere.view.EcologyRenderer ecology;
+        private void prepare(Simulation owned) {
+            runner=new SimulationRunner(owned);simulation=Simulation.restore(runner.latest().state());simulation.attachCommands(runner::submit);
+            camera=new OrthographicCamera();camera.zoom=1;controls=new CameraController(camera,WORLD_SIZE,simulation.chunks().maxChunks());controls.resize(Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
+            ecology=new com.ecosphere.view.EcologyRenderer();entities=new AnimatedEntityRenderer(simulation,visuals);weather=new WeatherRenderer(simulation,visuals,owned.seed());
+            renderer=new MapRenderer(simulation.chunks(),simulation.terrain(),owned.seed(),WORLD_SIZE,visuals);decorations=new DecorationLayer(renderer.textureCache(),visuals);
+            minimap=new Minimap(simulation.terrain(),WORLD_SIZE,controls);minimap.resize(Gdx.graphics.getWidth(),Gdx.graphics.getHeight());tools=new WorldInteractionController(simulation,camera,controls);
+            ui=new GameUi(simulation,tools,new InputMultiplexer(tour,visuals,new SimulationControls(simulation),entities),actions);ui.resize(Gdx.graphics.getWidth(),Gdx.graphics.getHeight());
+            tools.setBlocked((x,y)->ui.blocksPointer(x,y)||minimap.hitTest(x,y));
+        }
+        private void discard() {
+            if(runner!=null)runner.close();if(minimap!=null)minimap.dispose();if(ui!=null)ui.dispose();if(tools!=null)tools.dispose();if(decorations!=null)decorations.dispose();if(renderer!=null)renderer.dispose();if(entities!=null)entities.dispose();if(weather!=null)weather.dispose();if(ecology!=null)ecology.dispose();
+        }
+    }
+    private void installWorld(Simulation owned) {
+        WorldBundle candidate=new WorldBundle();
+        try {candidate.prepare(owned);candidate.runner.start();}
+        catch(RuntimeException error){candidate.discard();if(simulation!=null)simulation.activateClock();throw error;}
+        if(runner!=null)runner.close();disposeWorld();
+        runner=candidate.runner;simulation=candidate.simulation;camera=candidate.camera;controls=candidate.controls;renderer=candidate.renderer;decorations=candidate.decorations;
+        minimap=candidate.minimap;worldTools=candidate.tools;ui=candidate.ui;entityRenderer=candidate.entities;weatherRenderer=candidate.weather;ecologyRenderer=candidate.ecology;
+        chunks=simulation.chunks();seed=owned.seed();consumed=-1;consumedEvents=0;tour.stop();
         Gdx.input.setInputProcessor(new InputMultiplexer(ui,minimap,controls,worldTools));
+        if(demoMode){var start=tour.start();controls.moveTo(start.x(),start.y());ui.showPopulationGraph(true);ui.showMessage("Demo: C camera tour, G graph, H help");}
     }
+    private static String loadFailure(Exception error){return "Load failed: "+(error.getMessage()==null?error.getClass().getSimpleName():error.getMessage());}
 
     @Override
     public void render() {
         boolean actionFrame=!pendingActions.isEmpty();
-        if(actionFrame)pendingActions.removeFirst().run();
+        if(actionFrame)try{pendingActions.removeFirst().run();}catch(RuntimeException error){messages.add(loadFailure(error));}
         float delta=actionFrame||discardNextDelta ? 0 : Gdx.graphics.getDeltaTime();discardNextDelta=actionFrame;
         if(!ui.blocksCameraKeyboard())controls.update(delta);
         var requested=replacement.getAndSet(null);
-        if(requested!=null)installWorld(Simulation.restore(requested));
+        if(requested!=null)try{var restored=Simulation.restore(requested.state());installWorld(restored);messages.add(requested.message());}catch(RuntimeException error){simulation.activateClock();messages.add(loadFailure(error));}
         var published=runner.latest();
         if(published.sequence()!=consumed) {
-            var copy=Simulation.restore(published.state());
+            try {var copy=Simulation.restore(published.state());
             simulation.refreshPresentation(copy,published.events().subList((int)Math.clamp(consumedEvents-published.eventOffset(),0,published.events().size()),published.events().size()),published.publishedNanos(),published.averageMillis(),published.maximumMillis());
+            ecologyRenderer.acceptSnapshot(published.state());
+            entityRenderer.acceptSnapshot(published.state());
+            minimap.setPopulation(published.state().entities());
             consumedEvents=published.eventOffset()+published.events().size();runner.acknowledge(consumedEvents);consumed=published.sequence();
+            }catch(RuntimeException error){simulation.activateClock();messages.add(loadFailure(error));consumed=published.sequence();}
         }
         var updatedSlots=slotUpdate.getAndSet(null);if(updatedSlots!=null)slots=updatedSlots;
         String message;while((message=messages.poll())!=null)ui.showMessage(message);
@@ -126,6 +139,7 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         renderer.render(camera,delta,light);
         worldTools.renderWorld();
         entityRenderer.render(camera,delta,decorations,light);
+        ecologyRenderer.render(camera);
         weatherRenderer.render(camera,delta);
         minimap.render(camera);
         ui.render(delta,seed,camera,chunks.loadedChunkCount(),renderer.visibleChunkCount());
@@ -143,16 +157,16 @@ public final class EcoSphereApplication extends ApplicationAdapter {
         runner.submit(owned->{try{saves.save(slot,owned);slotUpdate.set(saves.slots());messages.add("Saved slot "+slot);}catch(Exception error){messages.add(error.getMessage());}});
     }
     private void loadSlot(int slot) {
-        runner.submit(owned->{try{replacement.set(saves.load(slot).snapshot("2026-01-01T00:00:00Z"));runner.close();messages.add("Loaded slot "+slot);}catch(Exception error){owned.activateClock();messages.add(error.getMessage());}});
+        runner.submit(owned->{try{replacement.set(new Replacement(saves.load(slot).snapshot("2026-01-01T00:00:00Z"),"Loaded slot "+slot));}catch(Exception error){messages.add(loadFailure(error));}finally{owned.activateClock();}});
     }
     private void startWorld(String text) {
-        runner.submit(owned->{try{var next=new Simulation(Long.parseLong(text.trim()));next.populate();replacement.set(next.snapshot("2026-01-01T00:00:00Z"));runner.close();messages.add("New world");}catch(Exception error){owned.activateClock();messages.add("Could not start world: "+error.getMessage());}});
+        runner.submit(owned->{try{var next=new Simulation(Long.parseLong(text.trim()));next.populate();replacement.set(new Replacement(next.snapshot("2026-01-01T00:00:00Z"),"New world"));}catch(Exception error){messages.add("Could not start world: "+error.getMessage());}finally{owned.activateClock();}});
     }
     private void disposeWorld() {
         Gdx.input.setInputProcessor(null);
         if(minimap!=null)minimap.dispose();if(ui!=null)ui.dispose();if(worldTools!=null)worldTools.dispose();
         if(decorations!=null)decorations.dispose();if(renderer!=null)renderer.dispose();
-        if(entityRenderer!=null)entityRenderer.dispose();if(weatherRenderer!=null)weatherRenderer.dispose();if(chunks!=null)chunks.clear();
+        if(entityRenderer!=null)entityRenderer.dispose();if(ecologyRenderer!=null)ecologyRenderer.dispose();if(weatherRenderer!=null)weatherRenderer.dispose();if(chunks!=null)chunks.clear();
     }
     @Override public void dispose() { pendingActions.clear();if(runner!=null)runner.close();disposeWorld(); }
 }
